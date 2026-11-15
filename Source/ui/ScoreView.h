@@ -78,7 +78,7 @@ private:
     TabPlayer& player;
     std::shared_ptr<const Song> song;
     int track = 0;
-    int barsPerSystem = 3;
+    int barsPerSystem = 2;
     double frozenBeat = -1.0;
 
     std::vector<Sys> systems;
@@ -88,7 +88,8 @@ private:
     int lastFollowSystem = -1;
 
     juce::Rectangle<int> scoreBounds, panelBounds;
-    juce::TextButton followButton;
+    juce::TextButton followButton, zoomInButton, zoomOutButton;
+    void updateZoomButtons();
 
     std::shared_ptr<JudgeSession> judge;
     bool judgeVisible = true, waitMode = false;

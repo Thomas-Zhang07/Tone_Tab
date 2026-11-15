@@ -88,6 +88,7 @@ private:
     void selectTrack (int t);                    // -1 = 全部音轨合奏
     int displayTrack() const;                    // 谱面上显示哪一轨
     void updateView();                           // 五线谱 / 音游谱面切换
+    void showMoreMenu();                         // 判定 / 录音 / 回放 / 校准等次要功能
     void showMixer();
     void applyMix();
     void refreshLoopButtons();
@@ -124,7 +125,7 @@ private:
     struct ReplaySaved { bool countIn = true, metronome = false, wait = false; } replaySaved;
     juce::Label titleLabel, infoLabel, trackLabel, speedLabel, demoVolLabel, backingVolLabel, positionLabel;
     juce::ComboBox trackBox;
-    juce::TextButton mixerButton, viewButton;
+    juce::TextButton mixerButton, viewButton, moreButton;
     std::vector<TrackMixer::Strip> mix;
     static constexpr int allTracksId = 1000;
     juce::Slider speedSlider, demoVolSlider, backingVolSlider;

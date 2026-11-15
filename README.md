@@ -42,7 +42,10 @@ interface, ASCII paths, a rewritten drum engine, and dual-stem recording.
   (Perfect/Good/wrong/miss), wait mode, latency calibration, speed trainer,
   practice log. Timed lyrics are read from a `<score>.lyrics.json` file next to
   the GP file; the Score view shows the current/next line and the chord from
-  your lyric chart in the right-hand panel.
+  your lyric chart in the right-hand panel. Use **A- / A+** in that panel (or
+  Ctrl+wheel over the score) to change how many bars fit on a line, and open
+  **More** for count-in, metronome, demo, judging, wait mode, calibration,
+  recording, replay and the speed trainer.
 - **Drums**: rewritten synthesized kit with layered kick/snare/hats, bus glue,
   humanize, A/B groove variations and style-specific fills.
 - **Recording**: one take folder with `mix.wav` (guitar + effects + drums +

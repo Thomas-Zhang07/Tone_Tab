@@ -85,17 +85,18 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
     openButton.onClick = [this] { chooseFile(); };
     recentButton.setButtonText (TR ("Recent ▾", "最近 ▾"));
     recentButton.onClick = [this] { showRecentMenu(); };
-    searchButton.setButtonText (TR ("Find Tabs Online…", "在线找谱…"));
-    searchButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2f6fdb));
+    searchButton.setButtonText (TR ("Find Tabs", "在线找谱"));
+    searchButton.setTooltip (TR ("Search online and watch your Downloads folder for new tabs",
+                                 "在线搜索，并自动打开浏览器下载的谱子"));
     searchButton.onClick = [this] { showOnlineSearch(); };
     stopWatchButton.setButtonText (TR ("Stop Waiting", "停止等待"));
     stopWatchButton.onClick = [this] { watcher.stop(); refreshInfoLabel(); };
 
-    titleLabel.setFont (juce::FontOptions (18.0f, juce::Font::bold));
+    titleLabel.setFont (juce::FontOptions (21.0f, juce::Font::bold));
     titleLabel.setColour (juce::Label::textColourId, juce::Colours::white);
     titleLabel.setText (TR ("No tab open", "还没有打开谱子"), juce::dontSendNotification);
-    styleLabel (infoLabel, 13.0f);
-    styleLabel (trackLabel, 13.0f);
+    styleLabel (infoLabel, 13.5f);
+    styleLabel (trackLabel, 13.5f);
     trackLabel.setText (TR ("Track", "音轨"), juce::dontSendNotification);
     mixerButton.setButtonText (TR ("Mixer…", "混音…"));
     mixerButton.setTooltip (TR ("Volume, mute and solo for each track", "每条音轨的音量、静音、独奏"));
@@ -122,10 +123,15 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
         updateView();
         settings.setValue ("tabScoreView", scoreViewOn);
     };
-    scoreView.setBarsPerSystem (settings.getIntValue ("scoreBars", 3));
+    moreButton.setButtonText (TR ("More", "更多"));
+    moreButton.setTooltip (TR ("Judgement, wait mode, calibration, record, replay and the speed trainer",
+                               "弹奏判定、等待模式、校准、录音、回放、速度阶梯"));
+    moreButton.onClick = [this] { showMoreMenu(); };
+
+    scoreView.setBarsPerSystem (settings.getIntValue ("scoreBars2", 2));
     scoreView.onBarsPerSystemChanged = [this] (int bars)
     {
-        settings.setValue ("scoreBars", bars);
+        settings.setValue ("scoreBars2", bars);
     };
 
     playButton.setButtonText (TR ("▶ Play", "▶ 播放"));
@@ -155,7 +161,8 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
     loopBButton.setButtonText ("B");
     loopBButton.setTooltip (TR ("Set the current bar as loop end (or drag on the seek bar below)", "把当前小节设为循环终点（也可以在下面进度条上拖动框选）"));
     loopBButton.onClick = [this] { setLoopPoint (false); };
-    loopClearButton.setButtonText (TR ("Clear Loop", "取消循环"));
+    loopClearButton.setButtonText (TR ("Clear", "取消"));
+    loopClearButton.setTooltip (TR ("Clear the A-B loop", "取消 A-B 循环"));
     loopClearButton.onClick = [this] { loopA = loopB = -1.0; player.setLoop (0.0, 0.0, false); refreshLoopButtons(); };
     highway.onLoopDragged = [this] (double a, double b)
     {
@@ -180,10 +187,10 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
     noteNameToggle.setToggleState (settings.getBoolValue ("tabNoteNames", true), juce::dontSendNotification);
     noteNameToggle.onClick = [this] { highway.setShowNoteNames (noteNameToggle.getToggleState()); };
 
-    styleLabel (speedLabel, 13.0f);       speedLabel.setText (TR ("Speed", "速度"), juce::dontSendNotification);
-    styleLabel (demoVolLabel, 13.0f);     demoVolLabel.setText (TR ("Demo", "示范"), juce::dontSendNotification);
-    styleLabel (backingVolLabel, 13.0f);  backingVolLabel.setText (TR ("Backing", "伴奏"), juce::dontSendNotification);
-    styleLabel (positionLabel, 13.0f, juce::Colours::white);
+    styleLabel (speedLabel, 13.5f);       speedLabel.setText (TR ("Speed", "速度"), juce::dontSendNotification);
+    styleLabel (demoVolLabel, 13.5f);     demoVolLabel.setText (TR ("Demo", "示范"), juce::dontSendNotification);
+    styleLabel (backingVolLabel, 13.5f);  backingVolLabel.setText (TR ("Backing", "伴奏"), juce::dontSendNotification);
+    styleLabel (positionLabel, 13.5f, juce::Colours::white);
     positionLabel.setJustificationType (juce::Justification::centredRight);
 
     styleSlider (speedSlider, 25.0, 150.0, 5.0, settings.getDoubleValue ("tabSpeed", 100.0), "%");
@@ -279,10 +286,20 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
              &openButton, &recentButton, &searchButton, &titleLabel, &infoLabel, &trackLabel, &trackBox, &mixerButton,
              &playButton, &rewindButton, &prevBarButton, &nextBarButton,
              &loopAButton, &loopBButton, &loopClearButton,
-             &countInToggle, &metronomeToggle, &demoToggle, &noteNameToggle, &judgeToggle, &waitToggle, &calibrateButton,
              &speedLabel, &speedSlider, &demoVolLabel, &demoVolSlider, &backingVolLabel, &backingVolSlider,
-             &positionLabel, &highway, &scoreView, &viewButton })
+             &positionLabel, &highway, &scoreView, &viewButton, &moreButton })
         addAndMakeVisible (*c);
+
+    // 次要功能放在“更多”菜单里，不再占满整个顶部
+    for (auto* c : std::initializer_list<juce::Component*> {
+             &noteNameToggle, &judgeToggle, &waitToggle, &calibrateButton,
+             &countInToggle, &metronomeToggle, &demoToggle })
+        addChildComponent (*c);
+    for (auto* c : std::initializer_list<juce::Component*> {
+             &noteNameToggle, &judgeToggle, &waitToggle, &calibrateButton,
+             &countInToggle, &metronomeToggle, &demoToggle,
+             &recordButton, &replayButton, &trainerButton, &toolsStatus })
+        c->setVisible (false);
 
     // 把保存的设置推给播放器
     player.setSpeed ((float) speedSlider.getValue() / 100.0f);
@@ -360,7 +377,7 @@ void PracticePanel::saveSettings()
     settings.setValue ("tabMetronome", metronomeToggle.getToggleState());
     settings.setValue ("tabDemo", demoToggle.getToggleState());
     settings.setValue ("tabScoreView", scoreViewOn);
-    settings.setValue ("scoreBars", scoreView.getBarsPerSystem());
+    settings.setValue ("scoreBars2", scoreView.getBarsPerSystem());
     if (song != nullptr && ! calibrating)
     {
         settings.setValue ("tabLastFile", song->file.getFullPathName());
@@ -733,92 +750,87 @@ void PracticePanel::paint (juce::Graphics& g)
 void PracticePanel::resized()
 {
     auto area = getLocalBounds();
-    controlsArea = area.removeFromTop (178);
+    // 紧凑的顶部工具栏：文件/标题/音轨一行，走带/循环/速度一行，信息和音量一行
+    controlsArea = area.removeFromTop (114);
     area.removeFromTop (10);
     highway.setBounds (area);
     scoreView.setBounds (area);
     summary.setBounds (area.withSizeKeepingCentre (juce::jmin (460, area.getWidth() - 20), juce::jmin (240, area.getHeight() - 20)));
 
-    auto c = controlsArea.reduced (14, 10);
+    auto c = controlsArea.reduced (14, 8);
 
-    // 第 1 行：文件、标题、音轨
-    auto row1 = c.removeFromTop (30);
-    openButton.setBounds (row1.removeFromLeft (100));
+    // 第 1 行：文件、标题、音轨、视图
+    auto row1 = c.removeFromTop (32);
+    openButton.setBounds (row1.removeFromLeft (86));
+    row1.removeFromLeft (4);
+    recentButton.setBounds (row1.removeFromLeft (60));
+    row1.removeFromLeft (4);
+    searchButton.setBounds (row1.removeFromLeft (94));
     row1.removeFromLeft (6);
-    recentButton.setBounds (row1.removeFromLeft (70));
-    row1.removeFromLeft (6);
-    searchButton.setBounds (row1.removeFromLeft (100));
-    row1.removeFromLeft (14);
-    auto trackArea = row1.removeFromRight (300);
-    trackLabel.setBounds (trackArea.removeFromLeft (40));
-    mixerButton.setBounds (trackArea.removeFromRight (62));
-    trackArea.removeFromRight (6);
-    trackBox.setBounds (trackArea);
-    row1.removeFromRight (12);
+    stopWatchButton.setBounds (row1.removeFromLeft (64).reduced (0, 2));
+    row1.removeFromLeft (10);
+
+    auto right1 = row1.removeFromRight (juce::jmin (row1.getWidth(), 440));
+    moreButton.setBounds (right1.removeFromRight (58));
+    right1.removeFromRight (4);
+    viewButton.setBounds (right1.removeFromRight (74));
+    right1.removeFromRight (8);
+    mixerButton.setBounds (right1.removeFromRight (54));
+    right1.removeFromRight (4);
+    trackLabel.setBounds (right1.removeFromLeft (36));
+    trackBox.setBounds (right1);
     titleLabel.setBounds (row1);
     c.removeFromTop (4);
 
-    // 第 2 行：调弦信息 / 当前位置
-    auto row2 = c.removeFromTop (20);
-    positionLabel.setBounds (row2.removeFromRight (380));
-    stopWatchButton.setBounds (row2.removeFromRight (72).expanded (0, 2));
-    infoLabel.setBounds (row2);
-    c.removeFromTop (6);
+    // 第 2 行：走带、循环、速度
+    auto row2 = c.removeFromTop (32);
 
-    // 第 3 行：走带、循环、开关
-    auto row3 = c.removeFromTop (30);
-    viewButton.setBounds (row3.removeFromRight (86));
-    row3.removeFromRight (10);
-    playButton.setBounds (row3.removeFromLeft (92));
-    row3.removeFromLeft (6);
-    rewindButton.setBounds (row3.removeFromLeft (36));
-    row3.removeFromLeft (4);
-    prevBarButton.setBounds (row3.removeFromLeft (62));
-    row3.removeFromLeft (4);
-    nextBarButton.setBounds (row3.removeFromLeft (62));
-    row3.removeFromLeft (18);
-    loopAButton.setBounds (row3.removeFromLeft (30));
-    row3.removeFromLeft (4);
-    loopBButton.setBounds (row3.removeFromLeft (30));
-    row3.removeFromLeft (4);
-    loopClearButton.setBounds (row3.removeFromLeft (76));
-    row3.removeFromLeft (18);
-    countInToggle.setBounds (row3.removeFromLeft (80));
-    metronomeToggle.setBounds (row3.removeFromLeft (80));
-    demoToggle.setBounds (row3.removeFromLeft (80));
-    noteNameToggle.setBounds (row3.removeFromLeft (70));
-    c.removeFromTop (6);
+    playButton.setBounds (row2.removeFromLeft (88));
+    row2.removeFromLeft (4);
+    rewindButton.setBounds (row2.removeFromLeft (32));
+    row2.removeFromLeft (4);
+    prevBarButton.setBounds (row2.removeFromLeft (54));
+    row2.removeFromLeft (4);
+    nextBarButton.setBounds (row2.removeFromLeft (54));
+    row2.removeFromLeft (10);
+    loopAButton.setBounds (row2.removeFromLeft (26));
+    row2.removeFromLeft (3);
+    loopBButton.setBounds (row2.removeFromLeft (26));
+    row2.removeFromLeft (3);
+    loopClearButton.setBounds (row2.removeFromLeft (64));
+    row2.removeFromLeft (14);
+    speedLabel.setBounds (row2.removeFromLeft (36));
+    speedSlider.setBounds (row2);
+    c.removeFromTop (4);
 
-    // 第 4 行：速度（+ 速度阶梯）、音量（谱面间距用鼠标滚轮调）
-    auto row4 = c.removeFromTop (28);
-    const int w = row4.getWidth() / 3;
+    // 第 3 行：调弦信息、当前位置、示范/伴奏音量
+    auto row3 = c.removeFromTop (24);
+    positionLabel.setBounds (row3.removeFromRight (juce::jmin (280, row3.getWidth() / 2)));
+    row3.removeFromRight (8);
+    auto placeVol = [&row3] (juce::Label& l, juce::Slider& s)
     {
-        auto cell = row4.removeFromLeft (w);
-        speedLabel.setBounds (cell.removeFromLeft (36));
-        trainerButton.setBounds (cell.removeFromRight (62).reduced (0, 1));
-        speedSlider.setBounds (cell.withTrimmedRight (6));
-    }
-    auto place = [&row4, w] (juce::Label& l, juce::Slider& s)
-    {
-        auto cell = row4.removeFromLeft (w);
-        l.setBounds (cell.removeFromLeft (36).withTrimmedLeft (10));
-        s.setBounds (cell.withTrimmedRight (10));
+        auto cell = row3.removeFromRight (juce::jmin (160, row3.getWidth() / 3));
+        s.setBounds (cell.removeFromRight (juce::jmax (70, cell.getWidth() - 58)));
+        l.setBounds (cell);
     };
-    place (demoVolLabel, demoVolSlider);
-    place (backingVolLabel, backingVolSlider);
-    c.removeFromTop (6);
+    placeVol (backingVolLabel, backingVolSlider);
+    row3.removeFromRight (6);
+    placeVol (demoVolLabel, demoVolSlider);
+    row3.removeFromRight (10);
+    infoLabel.setBounds (row3);
 
-    // 第 5 行：判定、录音回放、状态
-    auto row5 = c.removeFromTop (28);
-    judgeToggle.setBounds (row5.removeFromLeft (92));
-    waitToggle.setBounds (row5.removeFromLeft (92));
-    calibrateButton.setBounds (row5.removeFromLeft (90).reduced (0, 1));
-    row5.removeFromLeft (16);
-    recordButton.setBounds (row5.removeFromLeft (84).reduced (0, 1));
-    row5.removeFromLeft (6);
-    replayButton.setBounds (row5.removeFromLeft (92).reduced (0, 1));
-    row5.removeFromLeft (12);
-    toolsStatus.setBounds (row5);
+    // 隐藏的次要控件不需要布局
+    judgeToggle.setBounds (0, 0, 0, 0);
+    waitToggle.setBounds (0, 0, 0, 0);
+    noteNameToggle.setBounds (0, 0, 0, 0);
+    countInToggle.setBounds (0, 0, 0, 0);
+    metronomeToggle.setBounds (0, 0, 0, 0);
+    demoToggle.setBounds (0, 0, 0, 0);
+    calibrateButton.setBounds (0, 0, 0, 0);
+    recordButton.setBounds (0, 0, 0, 0);
+    replayButton.setBounds (0, 0, 0, 0);
+    trainerButton.setBounds (0, 0, 0, 0);
+    toolsStatus.setBounds (0, 0, 0, 0);
 }
 
 // ---- 弹奏判定 ----------------------------------------------------------------------
@@ -1129,6 +1141,44 @@ void PracticePanel::updateView()
                           scoreViewOn ? accent.darker (0.35f) : juce::Colour (0xff3a3a3a));
     if (summary.isVisible())
         summary.toFront (false);
+}
+
+void PracticePanel::showMoreMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (TR ("Practice", "练习"));
+    m.addItem (10, TR ("Count-in", "预备拍"), true, countInToggle.getToggleState());
+    m.addItem (11, TR ("Metronome", "节拍器"), true, metronomeToggle.getToggleState());
+    m.addItem (12, TR ("Demo playback", "示范音"), true, demoToggle.getToggleState());
+    m.addSeparator();
+    m.addItem (1, TR ("Playing judgement", "弹奏判定"), true, judgeToggle.getToggleState());
+    m.addItem (2, TR ("Wait mode", "等待模式"), true, waitToggle.getToggleState());
+    m.addItem (3, TR ("Note names (highway)", "音名（音游谱面）"), true, noteNameToggle.getToggleState());
+    m.addSeparator();
+    m.addItem (4, TR ("Calibrate latency…", "延迟校准…"));
+    m.addSeparator();
+    m.addItem (5, recorder.isRecording() ? TR ("Stop recording", "停止录音") : TR ("Record", "录音"));
+    m.addItem (6, replaying ? TR ("Stop replay", "停止回放") : TR ("Replay…", "回放…"));
+    m.addItem (7, TR ("Speed trainer…", "速度阶梯…"));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&moreButton),
+                     [this] (int result)
+                     {
+                         switch (result)
+                         {
+                             case 10: countInToggle.triggerClick(); break;
+                             case 11: metronomeToggle.triggerClick(); break;
+                             case 12: demoToggle.triggerClick(); break;
+                             case 1: judgeToggle.triggerClick(); break;
+                             case 2: waitToggle.triggerClick(); break;
+                             case 3: noteNameToggle.triggerClick(); break;
+                             case 4: calibrateButton.triggerClick(); break;
+                             case 5: recordButton.triggerClick(); break;
+                             case 6: replayButton.triggerClick(); break;
+                             case 7: trainerButton.triggerClick(); break;
+                             default: break;
+                         }
+                     });
 }
 
 void PracticePanel::applyMix()

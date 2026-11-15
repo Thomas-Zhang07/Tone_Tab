@@ -76,6 +76,18 @@ ScoreView::ScoreView (TabPlayer& p) : player (p)
     followButton.setTooltip (TR ("Keep the current bar on screen while playing", "播放时自动把当前小节滚到可见位置"));
     followButton.onClick = [this] { setFollowing (! following); };
     addAndMakeVisible (followButton);
+
+    zoomInButton.setButtonText ("A+");
+    zoomInButton.setTooltip (TR ("Bigger notes (fewer bars per line)", "放大（每行更少小节）"));
+    zoomInButton.onClick = [this] { setBarsPerSystem (barsPerSystem - 1); };
+    addAndMakeVisible (zoomInButton);
+
+    zoomOutButton.setButtonText ("A-");
+    zoomOutButton.setTooltip (TR ("Smaller notes (more bars per line)", "缩小（每行更多小节）"));
+    zoomOutButton.onClick = [this] { setBarsPerSystem (barsPerSystem + 1); };
+    addAndMakeVisible (zoomOutButton);
+
+    updateZoomButtons();
     startTimerHz (30);
 }
 
@@ -115,9 +127,24 @@ void ScoreView::setFrozenPosition (double beat)
 
 void ScoreView::setBarsPerSystem (int bars)
 {
-    barsPerSystem = juce::jlimit (2, 6, bars);
+    const int next = juce::jlimit (1, 4, bars);
+    if (next == barsPerSystem)
+    {
+        updateZoomButtons();
+        return;
+    }
+    barsPerSystem = next;
     rebuildLayout();
+    updateZoomButtons();
+    if (onBarsPerSystemChanged != nullptr)
+        onBarsPerSystemChanged (barsPerSystem);
     repaint();
+}
+
+void ScoreView::updateZoomButtons()
+{
+    zoomInButton.setEnabled (barsPerSystem > 1);
+    zoomOutButton.setEnabled (barsPerSystem < 4);
 }
 
 void ScoreView::setJudgeSession (std::shared_ptr<JudgeSession> session, bool wait)
@@ -150,7 +177,10 @@ void ScoreView::resized()
     panelBounds = area.removeFromRight (panelW).reduced (8, 0);
     scoreBounds = area.reduced (8, 0);
 
-    followButton.setBounds (panelBounds.getX(), panelBounds.getBottom() - 28, panelBounds.getWidth(), 24);
+    const int buttonY = panelBounds.getBottom() - 30;
+    zoomOutButton.setBounds (panelBounds.getRight() - 56, buttonY, 26, 24);
+    zoomInButton.setBounds (panelBounds.getRight() - 28, buttonY, 26, 24);
+    followButton.setBounds (panelBounds.getX(), buttonY, panelBounds.getWidth() - 62, 24);
     rebuildLayout();
 }
 
@@ -166,8 +196,8 @@ void ScoreView::rebuildLayout()
 
     const int strings = (juce::isPositiveAndBelow (track, (int) song->tracks.size()))
                           ? juce::jmax (1, song->tracks[(size_t) track].stringCount()) : 6;
-    const int tabSpacing = strings > 7 ? 9 : 11;
-    const int sysH = 96 + (strings - 1) * tabSpacing + 14 + 30;
+    const int tabSpacing = strings > 7 ? 11 : 13;
+    const int sysH = 106 + (strings - 1) * tabSpacing + 18 + 46;
 
     int i = 0;
     int y = 0;
@@ -312,31 +342,31 @@ void ScoreView::paintSystem (juce::Graphics& g, const Sys& sys)
     const float barW = (float) (right - left) / (float) barCount;
     const auto& tr = song->tracks[(size_t) track];
     const int strings = juce::jmax (1, tr.stringCount());
-    const int tabSpacing = strings > 7 ? 9 : 11;
+    const int tabSpacing = strings > 7 ? 11 : 13;
 
-    const int notationBottom = y + 80;
-    const float notationSpacing = 9.0f;
-    const int tabTop = y + 96;
-    const int lyricTop = tabTop + (strings - 1) * tabSpacing + 16;
+    const int notationBottom = y + 86;
+    const float notationSpacing = 11.0f;
+    const int tabTop = y + 106;
+    const int lyricTop = tabTop + (strings - 1) * tabSpacing + 18;
 
     // ---- 段落 / 谱号 / 调号 / 拍号 -------------------------------------------
     const auto& firstBar = song->bars[(size_t) sys.firstBar];
     if (firstBar.section.isNotEmpty())
     {
-        g.setColour (blue.withAlpha (0.9f));
-        g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        g.drawText (firstBar.section, scoreBounds.getX() + 8, y + 2, 150, 16, juce::Justification::centredLeft);
+        g.setColour (blue.withAlpha (0.95f));
+        g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        g.drawText (firstBar.section, scoreBounds.getX() + 8, y + 1, 170, 18, juce::Justification::centredLeft);
     }
     else if (sys.firstBar == 0)
     {
         g.setColour (dimInk);
-        g.setFont (juce::FontOptions (12.5f));
-        g.drawText (song->title, scoreBounds.getX() + 8, y + 2, 200, 16, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (song->title, scoreBounds.getX() + 8, y + 1, 220, 18, juce::Justification::centredLeft);
     }
 
-    paintTrebleClef (g, (float) scoreBounds.getX() + 8.0f, (float) notationBottom, 44.0f);
-    paintKeySignature (g, (float) scoreBounds.getX() + 30.0f, (float) notationBottom, notationSpacing);
-    paintTimeSignature (g, (float) scoreBounds.getX() + 44.0f, (float) notationBottom,
+    paintTrebleClef (g, (float) scoreBounds.getX() + 8.0f, (float) notationBottom, 50.0f);
+    paintKeySignature (g, (float) scoreBounds.getX() + 32.0f, (float) notationBottom, notationSpacing);
+    paintTimeSignature (g, (float) scoreBounds.getX() + 47.0f, (float) notationBottom,
                         firstBar.numerator, firstBar.denominator);
 
     // 弦名（左边）
@@ -345,24 +375,24 @@ void ScoreView::paintSystem (juce::Graphics& g, const Sys& sys)
         const float sy = (float) (tabTop + s * tabSpacing);
         const auto c = stringColour[juce::jlimit (0, 7, s)];
         g.setColour (c);
-        g.fillEllipse ((float) scoreBounds.getX() + 8.0f, sy - 7.0f, 14.0f, 14.0f);
+        g.fillEllipse ((float) scoreBounds.getX() + 6.0f, sy - 9.0f, 18.0f, 18.0f);
         g.setColour (juce::Colours::white);
-        g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
-        g.drawText (juce::String (s + 1), juce::Rectangle<float> ((float) scoreBounds.getX() + 8.0f, sy - 7.0f, 14.0f, 14.0f),
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (juce::String (s + 1), juce::Rectangle<float> ((float) scoreBounds.getX() + 6.0f, sy - 9.0f, 18.0f, 18.0f),
                     juce::Justification::centred);
         if (s < (int) tr.tuning.size())
         {
             g.setColour (dimInk);
-            g.setFont (juce::FontOptions (10.0f));
-            g.drawText (stringLetter (tr.tuning[(size_t) s]), scoreBounds.getX() + 26, (int) sy - 7, 20, 14,
+            g.setFont (juce::FontOptions (11.5f));
+            g.drawText (stringLetter (tr.tuning[(size_t) s]), scoreBounds.getX() + 28, (int) sy - 9, 24, 18,
                         juce::Justification::centredLeft);
         }
     }
     if (tr.capo > 0)
     {
-        g.setColour (dimInk.withAlpha (0.7f));
-        g.setFont (juce::FontOptions (9.5f));
-        g.drawText (TR ("Capo ", "变调夹 ") + juce::String (tr.capo), scoreBounds.getX() + 2, tabTop + strings * tabSpacing, 52, 14,
+        g.setColour (dimInk.withAlpha (0.75f));
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (TR ("Capo ", "变调夹 ") + juce::String (tr.capo), scoreBounds.getX() + 2, tabTop + strings * tabSpacing, 62, 16,
                     juce::Justification::centredLeft);
     }
 
@@ -390,7 +420,7 @@ void ScoreView::paintSystem (juce::Graphics& g, const Sys& sys)
     {
         const auto& bar = song->bars[(size_t) b];
         const float bx = (float) left + (float) (b - sys.firstBar) * barW;
-        const auto barRect = juce::Rectangle<float> (bx, (float) y + 22.0f, barW - 1.0f, (float) (lyricTop - y - 22 + 22));
+        const auto barRect = juce::Rectangle<float> (bx, (float) y + 24.0f, barW - 1.0f, (float) (lyricTop - y - 24));
 
         if (bar.start <= nowBeat && nowBeat < bar.start + bar.length)
         {
@@ -407,16 +437,16 @@ void ScoreView::paintSystem (juce::Graphics& g, const Sys& sys)
                 const float x0 = bx + (float) ((a - bar.start) / bar.length) * barW;
                 const float x1 = bx + (float) ((bEnd - bar.start) / bar.length) * barW;
                 g.setColour (accent.withAlpha (0.10f));
-                g.fillRect (juce::Rectangle<float> (x0, (float) y + 22.0f, x1 - x0, (float) (lyricTop - y)));
+                g.fillRect (juce::Rectangle<float> (x0, (float) y + 24.0f, x1 - x0, (float) (lyricTop - y - 24)));
             }
         }
 
         // 小节线和编号
-        g.setColour (ink.withAlpha (0.28f));
-        g.fillRect (bx + barW - 1.0f, (float) y + 24.0f, 1.0f, (float) (tabTop + (strings - 1) * tabSpacing - y - 24 + 4));
-        g.setColour (dimInk.withAlpha (0.65f));
-        g.setFont (juce::FontOptions (9.5f));
-        g.drawText (juce::String (bar.sourceIndex + 1), (int) bx + 3, y + 22, 36, 12, juce::Justification::centredLeft);
+        g.setColour (ink.withAlpha (0.30f));
+        g.fillRect (bx + barW - 1.0f, (float) y + 26.0f, 1.0f, (float) (tabTop + (strings - 1) * tabSpacing - y - 26 + 6));
+        g.setColour (dimInk.withAlpha (0.75f));
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (juce::String (bar.sourceIndex + 1), (int) bx + 3, y + 23, 40, 14, juce::Justification::centredLeft);
 
         // 命中率色带
         if (! barAccuracy.empty() && b < (int) barAccuracy.size() && barAccuracy[(size_t) b] >= 0.0f)
@@ -469,16 +499,16 @@ void ScoreView::paintChords (juce::Graphics& g, const Sys& sys, juce::Rectangle<
         const float frac = (float) ((c.start - bar.start) / juce::jmax (1.0e-9, bar.length));
         const float x = (float) barArea.getX() + frac * (float) barArea.getWidth();
 
-        g.setColour (chordBlue.withAlpha (0.9f));
-        g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+        g.setColour (chordBlue.withAlpha (0.95f));
+        g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
         const int nameW = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), c.name);
 
-        if (x - 2.0f < lastX + 10.0f)
+        if (x - 2.0f < lastX + 18.0f)
             continue;
-        g.drawText (c.name, (int) x + 2, barArea.getY() + 4, juce::jmax (40, nameW + 8), 16,
+        g.drawText (c.name, (int) x + 2, barArea.getY() + 2, juce::jmax (48, nameW + 10), 20,
                     juce::Justification::centredLeft);
         g.setColour (chordBlue.withAlpha (0.25f));
-        g.fillRect (x + 1.0f, (float) barArea.getY() + 20.0f, 1.0f, 5.0f);
+        g.fillRect (x + 1.0f, (float) barArea.getY() + 22.0f, 1.0f, 6.0f);
         lastX = x + (float) nameW;
     }
 }
@@ -491,8 +521,8 @@ void ScoreView::paintNotation (juce::Graphics& g, const Sys& sys, juce::Rectangl
     const auto& notes = tr.notes;
     if (notes.empty()) return;
 
-    const float staffBottom = (float) (scoreBounds.getY() + sys.y - scrollY + 80);
-    const float spacing = 9.0f;
+    const float staffBottom = (float) (scoreBounds.getY() + sys.y - scrollY + 86);
+    const float spacing = 11.0f;
     const bool flats = isFlatsKey();
 
     const auto begin = std::lower_bound (notes.begin(), notes.end(), bar.start,
@@ -530,7 +560,7 @@ void ScoreView::paintNotation (juce::Graphics& g, const Sys& sys, juce::Rectangl
         const int dur = durationIndex (beats);
 
         // 符干（全音符没有符干）
-        const float stemX = x + 4.4f;
+        const float stemX = x + 5.3f;
         const float hiY = staffYForStep (staffBottom, spacing, hi);
         const float loY = staffYForStep (staffBottom, spacing, lo);
         const float stemEndY = stemUp ? hiY - 3.0f * spacing : loY + 3.0f * spacing;
@@ -571,7 +601,7 @@ void ScoreView::paintNotation (juce::Graphics& g, const Sys& sys, juce::Rectangl
                 lastAcc[(size_t) letter] = h.acc;
             }
 
-            const float w = 9.0f, hh = 6.2f;
+            const float w = 11.0f, hh = 7.6f;
             if (dur >= 3)
             {
                 g.setColour (ink.withAlpha (0.95f));
@@ -596,8 +626,8 @@ void ScoreView::paintTab (juce::Graphics& g, const Sys& sys, juce::Rectangle<int
     if (notes.empty()) return;
 
     const int strings = juce::jmax (1, tr.stringCount());
-    const int tabSpacing = strings > 7 ? 9 : 11;
-    const int tabTop = scoreBounds.getY() + sys.y - scrollY + 96;
+    const int tabSpacing = strings > 7 ? 11 : 13;
+    const int tabTop = scoreBounds.getY() + sys.y - scrollY + 106;
 
     const auto begin = std::lower_bound (notes.begin(), notes.end(), bar.start,
                                          [] (const SongNote& n, double b) { return n.start < b; });
@@ -620,7 +650,7 @@ void ScoreView::paintTab (juce::Graphics& g, const Sys& sys, juce::Rectangle<int
             const float y = (float) (tabTop + n->string * tabSpacing);
             const auto c = stringColour[juce::jlimit (0, 7, n->string)];
             const juce::String label = n->dead ? juce::String::fromUTF8 ("\xc3\x97") : juce::String (n->fret);
-            const float boxW = juce::jmax (14.0f, 7.0f + 7.0f * (float) label.length());
+            const float boxW = juce::jmax (20.0f, 10.0f + 9.0f * (float) label.length());
 
             // 音的时值：一条淡淡的横线
             if (n->length > 0.9 && (groupEnd == end || groupEnd->start > start + 0.9))
@@ -632,13 +662,13 @@ void ScoreView::paintTab (juce::Graphics& g, const Sys& sys, juce::Rectangle<int
                 g.fillRect (x + boxW * 0.5f, y - 1.0f, juce::jmax (0.0f, xEnd - x - boxW * 0.5f), 2.0f);
             }
 
-            auto box = juce::Rectangle<float> (x - boxW * 0.5f, y - 7.0f, boxW, 14.0f);
+            auto box = juce::Rectangle<float> (x - boxW * 0.5f, y - 9.0f, boxW, 18.0f);
             g.setColour (bg.withAlpha (0.92f));
             g.fillRoundedRectangle (box, 4.0f);
             g.setColour (c.withAlpha (0.9f));
             g.drawRoundedRectangle (box, 4.0f, 1.0f);
             g.setColour (juce::Colours::white);
-            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             g.drawText (label, box, juce::Justification::centred);
 
             // 判定结果
@@ -671,8 +701,8 @@ void ScoreView::paintTab (juce::Graphics& g, const Sys& sys, juce::Rectangle<int
             if (tag.isNotEmpty())
             {
                 g.setColour (dimInk);
-                g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
-                g.drawText (tag, (int) x - 16, (int) y - 18, 32, 10, juce::Justification::centred);
+                g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+                g.drawText (tag, (int) x - 20, (int) y - 22, 40, 12, juce::Justification::centred);
             }
         }
         it = groupEnd;
@@ -691,8 +721,8 @@ void ScoreView::paintLyrics (juce::Graphics& g, const Sys& sys)
 
     const int strings = (juce::isPositiveAndBelow (track, (int) song->tracks.size()))
                           ? juce::jmax (1, song->tracks[(size_t) track].stringCount()) : 6;
-    const int tabSpacing = strings > 7 ? 9 : 11;
-    const int lyricTop = scoreBounds.getY() + sys.y - scrollY + 96 + (strings - 1) * tabSpacing + 16;
+    const int tabSpacing = strings > 7 ? 11 : 13;
+    const int lyricTop = scoreBounds.getY() + sys.y - scrollY + 106 + (strings - 1) * tabSpacing + 18;
 
     const double sysStart = song->bars[(size_t) sys.firstBar].start;
     const auto& lastBar = song->bars[(size_t) sys.lastBar];
@@ -714,11 +744,11 @@ void ScoreView::paintLyrics (juce::Graphics& g, const Sys& sys)
                         + (float) ((line.start - bar.start) / juce::jmax (1.0e-9, bar.length)) * barW;
 
         int row = 0;
-        while (row < (int) rowRight.size() && x < rowRight[(size_t) row] + 14.0f) ++row;
+        while (row < (int) rowRight.size() && x < rowRight[(size_t) row] + 18.0f) ++row;
         if (row >= 2) continue;
         if (row == (int) rowRight.size()) rowRight.push_back (-1000.0f);
 
-        const int lineY = lyricTop + row * 16;
+        const int lineY = lyricTop + row * 20;
         const bool isNow = line.start <= now && now < line.end;
 
         // 和弦名（像截图里一样写在歌词上方）
@@ -732,14 +762,14 @@ void ScoreView::paintLyrics (juce::Graphics& g, const Sys& sys)
             const float cx = (float) left + (float) (cb - sys.firstBar) * barW
                              + (float) ((at - cbar.start) / juce::jmax (1.0e-9, cbar.length)) * barW;
             g.setColour (isNow ? chordBlue : chordBlue.withAlpha (0.55f));
-            g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-            g.drawText (c.name, (int) cx, lineY - 13, 80, 12, juce::Justification::centredLeft);
+            g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+            g.drawText (c.name, (int) cx, lineY - 16, 90, 14, juce::Justification::centredLeft);
         }
 
-        g.setColour (isNow ? ink : dimInk.withAlpha (0.8f));
-        g.setFont (juce::FontOptions (12.0f, isNow ? juce::Font::bold : juce::Font::plain));
+        g.setColour (isNow ? ink : dimInk.withAlpha (0.85f));
+        g.setFont (juce::FontOptions (14.5f, isNow ? juce::Font::bold : juce::Font::plain));
         const int avail = juce::jmax (20, right - (int) x - 4);
-        g.drawText (line.text, (int) x, lineY, avail, 15, juce::Justification::centredLeft, true);
+        g.drawText (line.text, (int) x, lineY, avail, 18, juce::Justification::centredLeft, true);
         rowRight[(size_t) row] = x + (float) avail;
     }
 }
@@ -755,10 +785,10 @@ void ScoreView::paintPanel (juce::Graphics& g)
 
     // 段落 / 小节
     g.setColour (dimInk);
-    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-    g.drawText (TR ("SECTION", "段落"), area.getX(), area.getY(), area.getWidth(), 12, juce::Justification::centredLeft);
+    g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+    g.drawText (TR ("SECTION", "段落"), area.getX(), area.getY(), area.getWidth(), 14, juce::Justification::centredLeft);
     g.setColour (ink);
-    g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
+    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
     juce::String section;
     for (int i = barIdx; i >= 0; --i)
         if (song->bars[(size_t) i].section.isNotEmpty())
@@ -769,7 +799,7 @@ void ScoreView::paintPanel (juce::Graphics& g)
     g.drawText (section.isNotEmpty() ? section : TR ("—", "—"), area.getX(), area.getY() + 14, area.getWidth(), 18,
                 juce::Justification::centredLeft);
     g.setColour (dimInk);
-    g.setFont (juce::FontOptions (10.5f));
+    g.setFont (juce::FontOptions (12.0f));
     g.drawText (TR ("Bar ", "第 ") + juce::String (barIdx >= 0 ? song->bars[(size_t) barIdx].sourceIndex + 1 : 0)
                     + " / " + juce::String (song->bars.empty() ? 0 : song->bars.back().sourceIndex + 1),
                 area.getX(), area.getY() + 32, area.getWidth(), 14, juce::Justification::centredLeft);
@@ -783,19 +813,19 @@ void ScoreView::paintPanel (juce::Graphics& g)
     if (active != nullptr && now < active->start + active->length + 1.0e-6)
     {
         g.setColour (dimInk);
-        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        g.drawText (TR ("TAB CHORD", "谱面和弦"), area.getX(), y, area.getWidth(), 11, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+        g.drawText (TR ("TAB CHORD", "谱面和弦"), area.getX(), y, area.getWidth(), 14, juce::Justification::centredLeft);
         g.setColour (chordBlue);
-        g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+        g.setFont (juce::FontOptions (27.0f, juce::Font::bold));
         g.drawText (active->name, area.getX(), y + 11, area.getWidth(), 26, juce::Justification::centredLeft);
-        paintChordDiagram (g, { area.getX(), y + 38, area.getWidth(), 72 }, active->frets, active->hasShape, chordBlue);
-        y += 114;
+        paintChordDiagram (g, { area.getX(), y + 42, area.getWidth(), 80 }, active->frets, active->hasShape, chordBlue);
+        y += 124;
     }
     else
     {
         g.setColour (dimInk);
-        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        g.drawText (TR ("TAB CHORD", "谱面和弦"), area.getX(), y, area.getWidth(), 11, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+        g.drawText (TR ("TAB CHORD", "谱面和弦"), area.getX(), y, area.getWidth(), 14, juce::Justification::centredLeft);
         g.setColour (dimInk.withAlpha (0.6f));
         g.setFont (juce::FontOptions (15.0f));
         g.drawText (TR ("—", "—"), area.getX(), y + 13, area.getWidth(), 20, juce::Justification::centredLeft);
@@ -821,15 +851,15 @@ void ScoreView::paintPanel (juce::Graphics& g)
         if (chartChord != nullptr)
         {
             g.setColour (dimInk);
-            g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-            g.drawText (TR ("CHORD IN YOUR CHART", "你谱子上的和弦"), area.getX(), y, area.getWidth(), 11,
+            g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+            g.drawText (TR ("CHORD IN YOUR CHART", "你谱子上的和弦"), area.getX(), y, area.getWidth(), 14,
                         juce::Justification::centredLeft);
             g.setColour (accent);
-            g.setFont (juce::FontOptions (19.0f, juce::Font::bold));
+            g.setFont (juce::FontOptions (23.0f, juce::Font::bold));
             g.drawText (chartChord->name, area.getX(), y + 11, area.getWidth(), 23, juce::Justification::centredLeft);
-            paintChordDiagram (g, { area.getX(), y + 34, area.getWidth(), 64 }, chartChord->frets,
+            paintChordDiagram (g, { area.getX(), y + 38, area.getWidth(), 72 }, chartChord->frets,
                                ! chartChord->frets.empty(), accent);
-            y += 102;
+            y += 114;
         }
     }
 
@@ -837,11 +867,11 @@ void ScoreView::paintPanel (juce::Graphics& g)
     if (lyric != nullptr)
     {
         g.setColour (dimInk);
-        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        g.drawText (TR ("LYRICS", "歌词"), area.getX(), y, area.getWidth(), 11, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+        g.drawText (TR ("LYRICS", "歌词"), area.getX(), y, area.getWidth(), 14, juce::Justification::centredLeft);
         g.setColour (ink);
-        g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-        const int lyricsH = juce::jlimit (18, 64, area.getBottom() - y - 52);
+        g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+        const int lyricsH = juce::jlimit (20, 70, area.getBottom() - y - 52);
         g.drawFittedText (lyric->text, area.getX(), y + 13, area.getWidth(), lyricsH,
                           juce::Justification::topLeft, 4, 1.0f);
         y += lyricsH + 18;
@@ -849,10 +879,10 @@ void ScoreView::paintPanel (juce::Graphics& g)
     else
     {
         g.setColour (dimInk);
-        g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        g.drawText (TR ("LYRICS", "歌词"), area.getX(), y, area.getWidth(), 11, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
+        g.drawText (TR ("LYRICS", "歌词"), area.getX(), y, area.getWidth(), 14, juce::Justification::centredLeft);
         g.setColour (dimInk.withAlpha (0.6f));
-        g.setFont (juce::FontOptions (11.5f));
+        g.setFont (juce::FontOptions (12.5f));
         g.drawText (TR ("(no synced lyrics for this bar)", "（这一小节没有同步歌词）"), area.getX(), y + 14,
                     area.getWidth(), 18, juce::Justification::centredLeft);
         y += 36;
@@ -861,7 +891,7 @@ void ScoreView::paintPanel (juce::Graphics& g)
     if (nextLyric != nullptr && y < area.getBottom() - 46)
     {
         g.setColour (dimInk.withAlpha (0.6f));
-        g.setFont (juce::FontOptions (10.5f));
+        g.setFont (juce::FontOptions (12.5f));
         g.drawText (TR ("Next: ", "下一句：") + nextLyric->text, area.getX(), y, area.getWidth(),
                     juce::jmax (18, area.getBottom() - y - 32), juce::Justification::topLeft, true);
     }
@@ -873,7 +903,7 @@ void ScoreView::paintChordDiagram (juce::Graphics& g, juce::Rectangle<int> area,
     if (! valid || frets.empty())
     {
         g.setColour (dimInk.withAlpha (0.55f));
-        g.setFont (juce::FontOptions (11.0f));
+        g.setFont (juce::FontOptions (12.5f));
         g.drawText (TR ("no diagram", "没有指型"), area, juce::Justification::centred);
         return;
     }
@@ -881,8 +911,8 @@ void ScoreView::paintChordDiagram (juce::Graphics& g, juce::Rectangle<int> area,
     const int strings = (int) frets.size();
     const int rows = 5;
     auto r = area.reduced (10, 6).toFloat();
-    const float gridW = juce::jmin (r.getWidth(), 132.0f);
-    const float gridH = juce::jmin (r.getHeight(), 92.0f);
+    const float gridW = juce::jmin (r.getWidth(), 150.0f);
+    const float gridH = juce::jmin (r.getHeight(), 100.0f);
     const float x0 = r.getCentreX() - gridW * 0.5f;
     const float y0 = r.getCentreY() - gridH * 0.5f;
 
@@ -904,11 +934,11 @@ void ScoreView::paintChordDiagram (juce::Graphics& g, juce::Rectangle<int> area,
     if (base > 1)
     {
         g.setColour (dimInk);
-        g.setFont (juce::FontOptions (9.0f));
+        g.setFont (juce::FontOptions (11.0f));
         g.drawText (juce::String (base) + "fr", (int) x0 - 28, (int) y0, 26, 12, juce::Justification::centredRight);
     }
 
-    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
     for (int i = 0; i < strings; ++i)
     {
         const int fret = frets[(size_t) (strings - 1 - i)];   // 左低右高
@@ -916,19 +946,19 @@ void ScoreView::paintChordDiagram (juce::Graphics& g, juce::Rectangle<int> area,
         if (fret < 0)
         {
             g.setColour (dimInk);
-            g.drawText ("x", (int) x - 6, (int) y0 - 15, 12, 12, juce::Justification::centred);
+            g.drawText ("x", (int) x - 8, (int) y0 - 18, 16, 16, juce::Justification::centred);
         }
         else if (fret == 0)
         {
             g.setColour (accentColour);
-            g.drawText ("o", (int) x - 6, (int) y0 - 15, 12, 12, juce::Justification::centred);
+            g.drawText ("o", (int) x - 8, (int) y0 - 18, 16, 16, juce::Justification::centred);
         }
         else
         {
             const int rel = juce::jlimit (1, rows, fret - base + 1);
             const float yy = y0 + gridH * ((float) rel - 0.5f) / (float) rows;
             g.setColour (accentColour);
-            g.fillEllipse (x - 5.0f, yy - 5.0f, 10.0f, 10.0f);
+            g.fillEllipse (x - 6.5f, yy - 6.5f, 13.0f, 13.0f);
         }
     }
 }
@@ -970,23 +1000,23 @@ void ScoreView::paintKeySignature (juce::Graphics& g, float x, float bottomY, fl
     static const int sharpSteps[] = { 38, 35, 39, 36, 33, 37, 34 };  // F C G D A E B
     static const int flatSteps[]  = { 34, 37, 33, 36, 32, 35, 31 };  // B E A D G C F
     const int n = std::abs (fifths);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     for (int i = 0; i < n; ++i)
     {
         const int step = fifths > 0 ? sharpSteps[i] : flatSteps[i];
         const float y = staffYForStep (bottomY, spacing, step);
         g.setColour (ink.withAlpha (0.8f));
         g.drawText (fifths > 0 ? juce::String::fromUTF8 ("\xE2\x99\xAF") : juce::String::fromUTF8 ("\xE2\x99\xAD"),
-                    (int) x + i * 7, (int) y - 8, 12, 16, juce::Justification::centred);
+                    (int) x + i * 8, (int) y - 9, 14, 18, juce::Justification::centred);
     }
 }
 
 void ScoreView::paintTimeSignature (juce::Graphics& g, float x, float bottomY, int numerator, int denominator)
 {
     g.setColour (ink.withAlpha (0.85f));
-    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    g.drawText (juce::String (numerator), (int) x, (int) bottomY - 27, 16, 12, juce::Justification::centred);
-    g.drawText (juce::String (denominator), (int) x, (int) bottomY - 13, 16, 12, juce::Justification::centred);
+    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.drawText (juce::String (numerator), (int) x, (int) bottomY - 30, 18, 14, juce::Justification::centred);
+    g.drawText (juce::String (denominator), (int) x, (int) bottomY - 15, 18, 14, juce::Justification::centred);
 }
 
 float ScoreView::staffYForStep (float staffBottomY, float spacing, int step) const
@@ -999,10 +1029,10 @@ void ScoreView::drawLedgerLines (juce::Graphics& g, float x, float staffBottomY,
     g.setColour (ink.withAlpha (0.65f));
     if (step < 30)
         for (int s = 28; s >= step; s -= 2)
-            g.fillRect (x - 6.0f, staffYForStep (staffBottomY, spacing, s) - 0.5f, 12.0f, 1.0f);
+            g.fillRect (x - 8.0f, staffYForStep (staffBottomY, spacing, s) - 0.5f, 16.0f, 1.0f);
     else if (step > 38)
         for (int s = 40; s <= step; s += 2)
-            g.fillRect (x - 6.0f, staffYForStep (staffBottomY, spacing, s) - 0.5f, 12.0f, 1.0f);
+            g.fillRect (x - 8.0f, staffYForStep (staffBottomY, spacing, s) - 0.5f, 16.0f, 1.0f);
 }
 
 void ScoreView::drawAccidental (juce::Graphics& g, float x, float y, int accidental)
@@ -1010,14 +1040,14 @@ void ScoreView::drawAccidental (juce::Graphics& g, float x, float y, int acciden
     if (accidental == 0)
     {
         g.setColour (ink.withAlpha (0.85f));
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        g.drawText (juce::String::fromUTF8 ("\xE2\x99\xAE"), (int) x - 5, (int) y - 8, 12, 16, juce::Justification::centred);
+        g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        g.drawText (juce::String::fromUTF8 ("\xE2\x99\xAE"), (int) x - 7, (int) y - 9, 14, 18, juce::Justification::centred);
         return;
     }
     g.setColour (ink.withAlpha (0.85f));
-    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     g.drawText (accidental > 0 ? juce::String::fromUTF8 ("\xE2\x99\xAF") : juce::String::fromUTF8 ("\xE2\x99\xAD"),
-                (int) x - 5, (int) y - 8, 12, 16, juce::Justification::centred);
+                (int) x - 7, (int) y - 9, 14, 18, juce::Justification::centred);
 }
 
 bool ScoreView::isFlatsKey() const
@@ -1058,7 +1088,6 @@ void ScoreView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
     if (e.mods.isCtrlDown() || e.mods.isCommandDown())
     {
         setBarsPerSystem (barsPerSystem + (w.deltaY > 0.0f ? -1 : 1));
-        if (onBarsPerSystemChanged) onBarsPerSystemChanged (barsPerSystem);
         return;
     }
 
