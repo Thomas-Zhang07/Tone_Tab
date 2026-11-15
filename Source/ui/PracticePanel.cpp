@@ -49,10 +49,37 @@ namespace
         const int s = (int) std::floor (juce::jmax (0.0, seconds));
         return juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2);
     }
+
+    // 音轨名：Guitar Pro 里很多轨都叫 "Untitled"，重名时加编号，免得分不清
+    juce::String trackDisplayName (const Song& song, size_t index)
+    {
+        const auto baseName = [&] (size_t k)
+        {
+            juce::String s = song.tracks[k].name.trim();
+            if (s.isEmpty() || s.equalsIgnoreCase ("Untitled") || s.equalsIgnoreCase ("Track"))
+                s = TR ("Track ", "音轨 ") + juce::String ((int) k + 1);
+            return s;
+        };
+
+        const auto base = baseName (index);
+        int occurrence = 0, total = 0;
+        for (size_t k = 0; k < song.tracks.size(); ++k)
+            if (baseName (k).equalsIgnoreCase (base))
+            {
+                ++total;
+                if (k <= index) ++occurrence;
+            }
+
+        juce::String name = base;
+        if (song.tracks[index].percussion) name << TR (" (Drums)", "（鼓）");
+        else if (song.tracks[index].isBass()) name << TR (" (Bass)", "（贝斯）");
+        if (total > 1) name << " " << occurrence;
+        return name;
+    }
 }
 
 PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& rec, PracticeLog& lg, juce::PropertiesFile& s)
-    : player (p), drums (d), judge (j), recorder (rec), log (lg), settings (s), highway (p)
+    : player (p), drums (d), judge (j), recorder (rec), log (lg), settings (s), highway (p), scoreView (p)
 {
     openButton.setButtonText (TR ("Open Tab…", "打开谱子…"));
     openButton.onClick = [this] { chooseFile(); };
@@ -80,8 +107,25 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
         if (song == nullptr || (t >= 0 && ! juce::isPositiveAndBelow (t, (int) song->tracks.size()))) return;
         player.setTrack (t);
         highway.setTrack (t >= 0 ? t : displayTrack());
+        scoreView.setTrack (t >= 0 ? t : displayTrack());
         rebuildJudgeSession();
         refreshInfoLabel();
+    };
+
+    scoreViewOn = settings.getBoolValue ("tabScoreView", true);
+    viewButton.setButtonText (scoreViewOn ? TR ("Score", "五线谱") : TR ("Highway", "音游谱"));
+    viewButton.setTooltip (TR ("Switch between the standard score reader and the falling-note highway",
+                              "在标准谱面（五线谱 + 六线谱）和音游谱面之间切换"));
+    viewButton.onClick = [this]
+    {
+        scoreViewOn = ! scoreViewOn;
+        updateView();
+        settings.setValue ("tabScoreView", scoreViewOn);
+    };
+    scoreView.setBarsPerSystem (settings.getIntValue ("scoreBars", 3));
+    scoreView.onBarsPerSystemChanged = [this] (int bars)
+    {
+        settings.setValue ("scoreBars", bars);
     };
 
     playButton.setButtonText (TR ("▶ Play", "▶ 播放"));
@@ -164,7 +208,9 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
         }
         judge.setEnabled (judgeToggle.getToggleState());
         highway.setJudgeVisible (judgeToggle.getToggleState());
+        scoreView.setJudgeVisible (judgeToggle.getToggleState());
         highway.setJudgeSession (judgeSession, waitToggle.getToggleState());
+        scoreView.setJudgeSession (judgeSession, waitToggle.getToggleState());
     };
     waitToggle.setButtonText (TR ("Wait Mode", "等待模式"));
     waitToggle.setTooltip (TR ("The score waits until you play the right note. Great for learning fingerings (shortcut W).", "弹对了谱子才往下走，适合刚开始记指法（快捷键 W）"));
@@ -180,6 +226,7 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
         judge.setWaitMode (on);
         judge.resetResults();
         highway.setJudgeSession (judgeSession, on);
+        scoreView.setJudgeSession (judgeSession, on);
     };
     calibrateButton.setButtonText (TR ("Calibrate Latency…", "延迟校准…"));
     calibrateButton.setTooltip (TR ("Play 16 notes with the metronome to measure audio and system latency for more accurate judging", "跟着节拍器弹 16 下，自动算出声卡和系统的延迟，让判定更准"));
@@ -234,7 +281,7 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
              &loopAButton, &loopBButton, &loopClearButton,
              &countInToggle, &metronomeToggle, &demoToggle, &noteNameToggle, &judgeToggle, &waitToggle, &calibrateButton,
              &speedLabel, &speedSlider, &demoVolLabel, &demoVolSlider, &backingVolLabel, &backingVolSlider,
-             &positionLabel, &highway })
+             &positionLabel, &highway, &scoreView, &viewButton })
         addAndMakeVisible (*c);
 
     // 把保存的设置推给播放器
@@ -248,6 +295,8 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
     judge.setEnabled (judgeToggle.getToggleState());
     highway.setJudgeVisible (judgeToggle.getToggleState());
     highway.setShowNoteNames (noteNameToggle.getToggleState());
+    scoreView.setJudgeVisible (judgeToggle.getToggleState());
+    updateView();
     applyJudgeLatency();
 
     addChildComponent (stopWatchButton);
@@ -270,6 +319,7 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
             applyMix();
             player.setTrack (t);
             highway.setSong (song, t >= 0 ? t : displayTrack());
+            scoreView.setSong (song, t >= 0 ? t : displayTrack());
             refreshTrackBox();
             selectTrack (t);
         }
@@ -309,6 +359,8 @@ void PracticePanel::saveSettings()
     settings.setValue ("tabCountIn", countInToggle.getToggleState());
     settings.setValue ("tabMetronome", metronomeToggle.getToggleState());
     settings.setValue ("tabDemo", demoToggle.getToggleState());
+    settings.setValue ("tabScoreView", scoreViewOn);
+    settings.setValue ("scoreBars", scoreView.getBarsPerSystem());
     if (song != nullptr && ! calibrating)
     {
         settings.setValue ("tabLastFile", song->file.getFullPathName());
@@ -337,9 +389,12 @@ bool PracticePanel::loadFile (const juce::File& file)
     applyMix();
     player.setTrack (t);
     highway.setSong (song, t);
+    scoreView.setSong (song, t);
     refreshTrackBox();
     selectTrack (t);
     refreshLoopButtons();
+    rebuildJudgeSession();
+    updateView();
 
     // 最近打开
     juce::StringArray recent;
@@ -491,7 +546,7 @@ void PracticePanel::refreshInfoLabel()
         for (auto& tr : song->tracks) if (! tr.notes.empty()) ++n;
         const int d = displayTrack();
         infoLabel.setText (TR ("Ensemble: ", "合奏：") + juce::String (n) + TR (" tracks play together (adjust with Backing volume and Mixer…, no judging)    Showing: ", " 条音轨一起播放（用“伴奏”音量和“混音…”调大小，不判定）    谱面显示：")
-                               + (juce::isPositiveAndBelow (d, (int) song->tracks.size()) ? song->tracks[(size_t) d].name : juce::String()),
+                               + (juce::isPositiveAndBelow (d, (int) song->tracks.size()) ? trackDisplayName (*song, (size_t) d) : juce::String()),
                            juce::dontSendNotification);
         return;
     }
@@ -522,10 +577,7 @@ void PracticePanel::refreshTrackBox()
     for (size_t i = 0; i < song->tracks.size(); ++i)
     {
         const auto& t = song->tracks[i];
-        juce::String name = t.name.isNotEmpty() ? t.name : (TR ("Track ", "音轨 ") + juce::String ((int) i + 1));
-        if (t.percussion) name << TR (" (Drums)", "（鼓）");
-        else if (t.isBass()) name << TR (" (Bass)", "（贝斯）");
-        trackBox.addItem (name, (int) i + 1);
+        trackBox.addItem (trackDisplayName (*song, i), (int) i + 1);
         trackBox.setItemEnabled ((int) i + 1, ! t.percussion && ! t.notes.empty());
     }
 }
@@ -684,6 +736,7 @@ void PracticePanel::resized()
     controlsArea = area.removeFromTop (178);
     area.removeFromTop (10);
     highway.setBounds (area);
+    scoreView.setBounds (area);
     summary.setBounds (area.withSizeKeepingCentre (juce::jmin (460, area.getWidth() - 20), juce::jmin (240, area.getHeight() - 20)));
 
     auto c = controlsArea.reduced (14, 10);
@@ -714,6 +767,8 @@ void PracticePanel::resized()
 
     // 第 3 行：走带、循环、开关
     auto row3 = c.removeFromTop (30);
+    viewButton.setBounds (row3.removeFromRight (86));
+    row3.removeFromRight (10);
     playButton.setBounds (row3.removeFromLeft (92));
     row3.removeFromLeft (6);
     rewindButton.setBounds (row3.removeFromLeft (36));
@@ -776,6 +831,7 @@ void PracticePanel::rebuildJudgeSession()
         judgeSession = nullptr;
     judge.setSession (judgeSession);
     highway.setJudgeSession (judgeSession, waitToggle.getToggleState());
+    scoreView.setJudgeSession (judgeSession, waitToggle.getToggleState());
     summary.setVisible (false);
     seenJudgePasses = 0;
     passPending = false;
@@ -867,6 +923,9 @@ void PracticePanel::startCalibration()
     highway.setSong (cal, 0);
     highway.setJudgeVisible (true);
     highway.setJudgeSession (calibrationSession, false);
+    scoreView.setSong (cal, 0);
+    scoreView.setJudgeVisible (true);
+    scoreView.setJudgeSession (calibrationSession, false);
     titleLabel.setText (TR ("Latency Calibration: listen to 4 count-in clicks, then play one note on each beat (16 notes total)", "延迟校准：先听 4 下预备拍，然后跟着节拍器每一拍弹一下（共 16 下）"), juce::dontSendNotification);
     player.setPlaying (true);
 }
@@ -899,6 +958,7 @@ void PracticePanel::finishCalibration()
     if (song != nullptr)
     {
         highway.setSong (song, player.getTrack() >= 0 ? player.getTrack() : displayTrack());
+        scoreView.setSong (song, player.getTrack() >= 0 ? player.getTrack() : displayTrack());
         refreshTrackBox();
         applyMix();
         selectTrack (player.getTrack());
@@ -906,6 +966,7 @@ void PracticePanel::finishCalibration()
     else
     {
         highway.setSong (nullptr, 0);
+        scoreView.setSong (nullptr, 0);
         titleLabel.setText (TR ("No tab open", "还没有打开谱子"), juce::dontSendNotification);
         rebuildJudgeSession();
     }
@@ -1059,6 +1120,17 @@ int PracticePanel::displayTrack() const
     return t >= 0 ? t : juce::jmax (0, song->defaultTrack());
 }
 
+void PracticePanel::updateView()
+{
+    scoreView.setVisible (scoreViewOn);
+    highway.setVisible (! scoreViewOn);
+    viewButton.setButtonText (scoreViewOn ? TR ("Score", "五线谱") : TR ("Highway", "音游谱"));
+    viewButton.setColour (juce::TextButton::buttonColourId,
+                          scoreViewOn ? accent.darker (0.35f) : juce::Colour (0xff3a3a3a));
+    if (summary.isVisible())
+        summary.toFront (false);
+}
+
 void PracticePanel::applyMix()
 {
     bool anySolo = false;
@@ -1088,9 +1160,7 @@ TrackMixer::TrackMixer (const Song& song, std::vector<Strip>& s, std::function<v
     for (size_t i = 0; i < song.tracks.size() && i < strips.size(); ++i)
     {
         const auto& tr = song.tracks[i];
-        juce::String name = tr.name.isNotEmpty() ? tr.name : (TR ("Track ", "音轨 ") + juce::String ((int) i + 1));
-        if (tr.percussion) name << TR (" (Drums)", "（鼓）");
-        else if (tr.isBass()) name << TR (" (Bass)", "（贝斯）");
+        juce::String name = trackDisplayName (song, i);
         if (tr.notes.empty()) name << TR (" (empty)", "（空）");
 
         auto* l = names.add (new juce::Label ({}, name));

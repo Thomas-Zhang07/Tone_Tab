@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -30,6 +31,33 @@ struct SongNote
     bool accent = false;
 };
 
+// 谱面上的和弦标记（Guitar Pro 的和弦名 / 指型）
+struct SongChord
+{
+    double start = 0.0;          // 拍
+    double length = 0.0;         // 到下一个和弦标记
+    juce::String name;
+    std::vector<int> frets;      // [0] = 最细的弦；-1 = 不弹；空 = 没有指型
+    bool hasShape = false;
+};
+
+// 歌词里的一行：start/end 是这一行显示的拍范围
+struct LyricChord
+{
+    double offset = 0.0;         // 相对这一行开头的拍
+    juce::String name;
+    std::vector<int> frets;      // [0] = 最细的弦；-1 = 不弹；空 = 没有指型
+};
+
+struct SongLyricLine
+{
+    double start = 0.0;
+    double end = 0.0;
+    juce::String text;
+    juce::String section;
+    std::vector<LyricChord> chords;
+};
+
 struct SongTrack
 {
     juce::String name;
@@ -38,6 +66,7 @@ struct SongTrack
     int capo = 0;
     int program = 25;            // GM 音色
     std::vector<SongNote> notes; // 按 start 排序
+    std::vector<SongChord> chords;   // 按 start 排序
 
     bool isBass() const { return ! percussion && program >= 32 && program <= 39; }
     int stringCount() const { return (int) tuning.size(); }
@@ -66,6 +95,9 @@ struct Song
     std::vector<TempoPoint> tempos;      // 至少一个，按拍排序
     std::vector<double> tempoStartSeconds; // 每个速度点开始时的秒数（buildSong 里算好）
     std::vector<SongTrack> tracks;
+    std::vector<SongLyricLine> lyrics;   // 同步歌词（GP 内嵌或同名 .lyrics.json）
+    int keyFifths = 0;                   // 调号：正数 = 升号，负数 = 降号
+    bool keyMinor = false;
     double lengthBeats = 0.0;
 
     double tempoAt (double beat) const;
@@ -94,6 +126,8 @@ struct RawBeat
     double duration = 1.0;       // 拍
     bool grace = false;          // 装饰音：不占时值
     std::vector<RawNote> notes;
+    juce::String chord;          // 这个拍上的和弦名（Guitar Pro 的和弦标记）
+    juce::String lyric;          // 这个拍上的歌词（GP7/8 内嵌歌词）
 };
 
 struct RawVoice { std::vector<RawBeat> beats; };
@@ -129,6 +163,8 @@ struct RawScore
 {
     juce::String title, artist, format;
     double initialTempo = 120.0;
+    int keyFifths = 0;
+    bool keyMinor = false;
     std::vector<RawMasterBar> masterBars;
     std::vector<RawTrack> tracks;
 };
@@ -138,6 +174,11 @@ std::unique_ptr<Song> buildSong (const RawScore& raw);
 
 // 读取吉他谱文件（.gp3 .gp4 .gp5 .gpx .gp），失败时返回 nullptr 并写入 error
 std::unique_ptr<Song> loadSongFile (const juce::File& file, juce::String& error);
+
+// 同名歌词文件：<谱子>.lyrics.json。loadSongFile() 会自动读取。
+void loadLyricSidecar (Song& song);
+bool saveLyricSidecar (const Song& song, juce::String& error);
+juce::File lyricSidecarFile (const juce::File& scoreFile);
 
 // 内部使用（也给测试用）
 bool importGp3To5 (const juce::MemoryBlock& data, RawScore& out, juce::String& error);

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Statically link the MSVC runtime so a packaged build runs without the VC++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(Tone_Tab VERSION 0.5.0 LANGUAGES C CXX)
+project(Tone_Tab VERSION 0.6.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -107,6 +107,7 @@ set(TONE_UI_SOURCES
     Source/ui/DrumPanel.cpp
     Source/ui/LoopPanel.cpp
     Source/ui/TabHighway.cpp
+    Source/ui/ScoreView.cpp
     Source/ui/PracticePanel.cpp
     Source/ui/RecordingPanel.cpp
     Source/ui/TakeTimeline.cpp

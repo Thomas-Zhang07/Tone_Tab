@@ -1,4 +1,5 @@
 #include "Song.h"
+#include "Text.h"
 #include <algorithm>
 #include <map>
 
@@ -113,6 +114,8 @@ std::unique_ptr<Song> buildSong (const RawScore& raw)
     song->title = raw.title;
     song->artist = raw.artist;
     song->sourceFormat = raw.format;
+    song->keyFifths = raw.keyFifths;
+    song->keyMinor = raw.keyMinor;
 
     const auto order = unrollRepeats (raw.masterBars);
 
@@ -183,6 +186,7 @@ std::unique_ptr<Song> buildSong (const RawScore& raw)
             const auto& bar = rt.bars[(size_t) src];
             const double barStart = song->bars[k].start;
 
+            int voiceIndex = 0;
             for (const auto& voice : bar.voices)
             {
                 double cursor = barStart;
@@ -190,6 +194,10 @@ std::unique_ptr<Song> buildSong (const RawScore& raw)
                 {
                     if (beat.grace)
                         continue;
+
+                    // 和弦标记只取第一声部（Guitar Pro 也是把和弦写在这里）
+                    if (voiceIndex == 0 && beat.chord.isNotEmpty())
+                        track.chords.push_back ({ cursor, 0.0, beat.chord, {}, false });
 
                     for (const auto& rn : beat.notes)
                     {
@@ -231,6 +239,64 @@ std::unique_ptr<Song> buildSong (const RawScore& raw)
                     }
                     cursor += beat.duration;
                 }
+                ++voiceIndex;
+            }
+        }
+
+        // ---- 和弦：合并同名相邻标记，算好长度和指型 --------------------------
+        std::stable_sort (track.chords.begin(), track.chords.end(),
+                          [] (const SongChord& a, const SongChord& b) { return a.start < b.start; });
+        std::vector<SongChord> mergedChords;
+        for (auto& c : track.chords)
+        {
+            if (c.name.isEmpty()) continue;
+            if (! mergedChords.empty() && mergedChords.back().name == c.name)
+                continue;   // 同一个和弦连续标记：合并
+            if (! mergedChords.empty())
+                mergedChords.back().length = juce::jmax (0.0, c.start - mergedChords.back().start);
+            mergedChords.push_back (c);
+        }
+        if (! mergedChords.empty())
+            mergedChords.back().length = juce::jmax (0.0, song->lengthBeats - mergedChords.back().start);
+        track.chords = std::move (mergedChords);
+
+        // 指型：按和弦名统计整首歌里每条弦最常出现的品位
+        if (! track.chords.empty())
+        {
+            const int strings = juce::jlimit (0, 16, track.stringCount());
+            std::map<juce::String, std::vector<std::map<int, int>>> stats;
+            for (const auto& n : track.notes)
+            {
+                if (! juce::isPositiveAndBelow (n.string, strings)) continue;
+                auto it = std::upper_bound (track.chords.begin(), track.chords.end(), n.start,
+                                            [] (double beat, const SongChord& c) { return beat < c.start; });
+                if (it == track.chords.begin()) continue;
+                --it;
+                auto& perString = stats[it->name];
+                if (perString.size() < (size_t) strings)
+                    perString.resize ((size_t) strings);
+                ++perString[(size_t) n.string][n.fret];
+            }
+
+            for (auto& c : track.chords)
+            {
+                auto s = stats.find (c.name);
+                if (s == stats.end()) continue;
+                c.frets.assign ((size_t) strings, -1);
+                for (int str = 0; str < strings; ++str)
+                {
+                    const auto& m = s->second[(size_t) str];
+                    if (m.empty()) continue;
+                    int best = -1, bestCount = 0;
+                    for (const auto& [fret, count] : m)
+                        if (count > bestCount || (count == bestCount && fret < best))
+                        {
+                            best = fret;
+                            bestCount = count;
+                        }
+                    c.frets[(size_t) str] = best;
+                }
+                c.hasShape = true;
             }
         }
 
@@ -275,4 +341,172 @@ std::unique_ptr<Song> buildSong (const RawScore& raw)
     }
 
     return song;
+}
+
+// =============================================================================
+// 同步歌词：<谱子>.lyrics.json
+//   "lines": [ { "bar": 9, "beat": 0, "endBar": 11, "text": "...",
+//                "chords": [ {"name":"D", "at":0, "shape":"xx0232"} ] } ]
+// bar / endBar 是演奏顺序里的第几小节（从 1 开始），at 是相对这一行开头的拍。
+// =============================================================================
+juce::File lyricSidecarFile (const juce::File& scoreFile)
+{
+    return scoreFile.getSiblingFile (scoreFile.getFileName() + ".lyrics.json");
+}
+
+namespace
+{
+    std::vector<int> parseChordShape (const juce::String& text)
+    {
+        // "xx0232"：从最粗的弦写到最细的弦；返回 [0] = 最细的弦
+        juce::StringArray parts;
+        for (auto ch : text.trim())
+            parts.add (juce::String::charToString (ch));
+        if (parts.size() < 2 || parts.size() > 8) return {};
+
+        std::vector<int> frets;
+        frets.reserve (parts.size());
+        for (auto& p : parts)
+        {
+            if (p.equalsIgnoreCase ("x") || p == "-") frets.push_back (-1);
+            else if (p == "0") frets.push_back (0);
+            else if (p.getIntValue() > 0) frets.push_back (p.getIntValue());
+            else return {};
+        }
+        std::reverse (frets.begin(), frets.end());
+        return frets;
+    }
+
+    juce::String chordShapeText (const std::vector<int>& frets)
+    {
+        juce::String s;
+        for (auto it = frets.rbegin(); it != frets.rend(); ++it)
+            s << (*it < 0 ? juce::String ("x") : juce::String (*it));
+        return s;
+    }
+}
+
+void loadLyricSidecar (Song& song)
+{
+    if (! song.file.existsAsFile()) return;
+    const auto file = lyricSidecarFile (song.file);
+    if (! file.existsAsFile()) return;
+
+    const auto parsed = juce::JSON::parse (file.loadFileAsString());
+    auto* root = parsed.getDynamicObject();
+    if (root == nullptr) return;
+
+    std::vector<SongLyricLine> lines;
+    if (auto* array = root->getProperty ("lines").getArray())
+        for (const auto& v : *array)
+        {
+            auto* o = v.getDynamicObject();
+            if (o == nullptr) continue;
+
+            SongLyricLine line;
+            line.text = o->getProperty ("text").toString();
+            line.section = o->getProperty ("section").toString();
+            if (line.text.isEmpty()) continue;
+
+            const int bar = (int) o->getProperty ("bar");
+            if (bar > 0 && bar <= (int) song.bars.size())
+                line.start = song.bars[(size_t) bar - 1].start + (double) o->getProperty ("beat");
+            else if (o->hasProperty ("at"))
+                line.start = (double) o->getProperty ("at");
+            else
+                continue;
+
+            const int endBar = (int) o->getProperty ("endBar");
+            if (endBar > 0 && endBar <= (int) song.bars.size())
+                line.end = song.bars[(size_t) endBar - 1].start + (double) o->getProperty ("endBeat");
+            else if (o->hasProperty ("end"))
+                line.end = (double) o->getProperty ("end");
+
+            if (auto* chords = o->getProperty ("chords").getArray())
+                for (const auto& cv : *chords)
+                {
+                    auto* co = cv.getDynamicObject();
+                    if (co == nullptr) continue;
+                    LyricChord c;
+                    c.name = co->getProperty ("name").toString();
+                    c.offset = (double) co->getProperty ("at");
+                    c.frets = parseChordShape (co->getProperty ("shape").toString());
+                    if (c.name.isNotEmpty()) line.chords.push_back (std::move (c));
+                }
+
+            lines.push_back (std::move (line));
+        }
+
+    if (lines.empty()) return;
+    std::stable_sort (lines.begin(), lines.end(),
+                      [] (const SongLyricLine& a, const SongLyricLine& b) { return a.start < b.start; });
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const double naturalEnd = i + 1 < lines.size() ? lines[i + 1].start : song.lengthBeats;
+        if (lines[i].end <= lines[i].start || lines[i].end > song.lengthBeats)
+            lines[i].end = naturalEnd;
+    }
+    song.lyrics = std::move (lines);
+}
+
+bool saveLyricSidecar (const Song& song, juce::String& error)
+{
+    if (! song.file.existsAsFile())
+    {
+        error = TR ("The score has no file path.", "这个谱子没有文件路径。");
+        return false;
+    }
+
+    juce::Array<juce::var> lines;
+    for (const auto& line : song.lyrics)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("text", line.text);
+        o->setProperty ("section", line.section);
+
+        const int bar = song.barIndexAt (line.start);
+        if (bar >= 0 && bar < (int) song.bars.size())
+        {
+            o->setProperty ("bar", bar + 1);
+            o->setProperty ("beat", line.start - song.bars[(size_t) bar].start);
+        }
+        else
+        {
+            o->setProperty ("at", line.start);
+        }
+
+        const int endBar = song.barIndexAt (juce::jmax (line.start, line.end - 1.0e-6));
+        if (endBar >= 0 && endBar < (int) song.bars.size())
+        {
+            o->setProperty ("endBar", endBar + 1);
+            o->setProperty ("endBeat", line.end - song.bars[(size_t) endBar].start);
+        }
+
+        juce::Array<juce::var> chords;
+        for (const auto& c : line.chords)
+        {
+            auto* co = new juce::DynamicObject();
+            co->setProperty ("name", c.name);
+            co->setProperty ("at", c.offset);
+            if (! c.frets.empty()) co->setProperty ("shape", chordShapeText (c.frets));
+            chords.add (juce::var (co));
+        }
+        o->setProperty ("chords", chords);
+        lines.add (juce::var (o));
+    }
+
+    auto* root = new juce::DynamicObject();
+    root->setProperty ("version", 1);
+    root->setProperty ("title", song.title);
+    root->setProperty ("artist", song.artist);
+    root->setProperty ("lines", lines);
+
+    const auto json = juce::JSON::toString (juce::var (root), false);
+    const auto file = lyricSidecarFile (song.file);
+    if (! file.replaceWithText (json))
+    {
+        error = TR ("Could not write ", "写不了 ") + file.getFullPathName();
+        return false;
+    }
+    return true;
 }

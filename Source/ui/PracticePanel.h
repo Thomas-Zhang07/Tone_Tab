@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_data_structures/juce_data_structures.h>
 #include "TabHighway.h"
+#include "ScoreView.h"
 #include "TabSearch.h"
 #include "practice/Recorder.h"
 #include "practice/SpeedTrainer.h"
@@ -62,6 +63,7 @@ public:
     void saveSettings();
 
     TabHighway& getHighway()                     { return highway; }
+    ScoreView& getScoreView()                    { return scoreView; }
     void setDeviceLatencyMs (float ms);          // 声卡报告的往返延迟（主界面定时更新）
 
     void paint (juce::Graphics&) override;
@@ -85,6 +87,7 @@ private:
     void refreshTrackBox();
     void selectTrack (int t);                    // -1 = 全部音轨合奏
     int displayTrack() const;                    // 谱面上显示哪一轨
+    void updateView();                           // 五线谱 / 音游谱面切换
     void showMixer();
     void applyMix();
     void refreshLoopButtons();
@@ -121,12 +124,14 @@ private:
     struct ReplaySaved { bool countIn = true, metronome = false, wait = false; } replaySaved;
     juce::Label titleLabel, infoLabel, trackLabel, speedLabel, demoVolLabel, backingVolLabel, positionLabel;
     juce::ComboBox trackBox;
-    juce::TextButton mixerButton;
+    juce::TextButton mixerButton, viewButton;
     std::vector<TrackMixer::Strip> mix;
     static constexpr int allTracksId = 1000;
     juce::Slider speedSlider, demoVolSlider, backingVolSlider;
 
     TabHighway highway;
+    ScoreView scoreView;
+    bool scoreViewOn = true;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> controlsArea;
     double loopA = -1.0, loopB = -1.0;

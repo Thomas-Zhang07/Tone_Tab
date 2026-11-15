@@ -801,7 +801,7 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
             notes[ne->getStringAttribute ("id")] = info;
         }
 
-    struct BeatInfo { juce::String rhythm; std::vector<juce::String> noteIds; bool grace = false; };
+    struct BeatInfo { juce::String rhythm; std::vector<juce::String> noteIds; bool grace = false; juce::String chordId, lyric; };
     std::map<juce::String, BeatInfo> beats;
     if (auto* bs = root->getChildByName ("Beats"))
         for (auto* be : bs->getChildWithTagNameIterator ("Beat"))
@@ -810,6 +810,8 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
             if (auto* rh = be->getChildByName ("Rhythm")) bi.rhythm = rh->getStringAttribute ("ref");
             bi.noteIds = splitIds (childText (be, "Notes"));
             bi.grace = be->getChildByName ("GraceNotes") != nullptr;
+            if (auto* ch = be->getChildByName ("Chord")) bi.chordId = ch->getAllSubText().trim();
+            if (auto* ly = be->getChildByName ("Lyrics")) bi.lyric = ly->getAllSubText().trim();
             beats[be->getStringAttribute ("id")] = bi;
         }
 
@@ -824,6 +826,7 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
     // ---- 音轨 ---------------------------------------------------------------
     std::vector<int> staffCounts;
     std::vector<std::vector<int>> articulationMidi;   // 鼓轨：InstrumentArticulation 下标 -> MIDI 鼓号
+    std::vector<std::map<juce::String, juce::String>> trackChordNames;
     if (auto* ts = root->getChildByName ("Tracks"))
         for (auto* te : ts->getChildWithTagNameIterator ("Track"))
         {
@@ -848,11 +851,18 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
                 }
             };
             readTuningFrom (te->getChildByName ("Properties"));
+            std::map<juce::String, juce::String> chordNames;
             int staves = 0;
             if (auto* st = te->getChildByName ("Staves"))
                 for (auto* staff : st->getChildWithTagNameIterator ("Staff"))
                 {
                     if (staves == 0) readTuningFrom (staff->getChildByName ("Properties"));
+                    if (auto* props = staff->getChildByName ("Properties"))
+                        for (auto* p : props->getChildWithTagNameIterator ("Property"))
+                            if (p->getStringAttribute ("name") == "DiagramCollection")
+                                if (auto* items = p->getChildByName ("Items"))
+                                    for (auto* item : items->getChildWithTagNameIterator ("Item"))
+                                        chordNames[item->getStringAttribute ("id")] = item->getStringAttribute ("name");
                     ++staves;
                 }
             staffCounts.push_back (juce::jmax (1, staves));
@@ -872,8 +882,10 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
                         t.program = childText (midi, "Program").getIntValue();
 
             std::vector<int> artic;
+            juce::String instrumentName;
             if (auto* is = te->getChildByName ("InstrumentSet"))
             {
+                instrumentName = childText (is, "Name");
                 if (childText (is, "Type").containsIgnoreCase ("drum")) t.percussion = true;
                 if (auto* els = is->getChildByName ("Elements"))
                     for (auto* el : els->getChildWithTagNameIterator ("Element"))
@@ -885,15 +897,33 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
                 if (inst->getStringAttribute ("ref").startsWith ("drm")) t.percussion = true;
             articulationMidi.push_back (artic);
 
+            // GP 里很多音轨名是空的或 "Untitled"：用乐器名代替，否则下拉框里全是 Untitled
+            if (t.name.isEmpty() || t.name.equalsIgnoreCase ("Untitled") || t.name.equalsIgnoreCase ("Track"))
+            {
+                if (instrumentName.isNotEmpty()) t.name = instrumentName;
+                else if (auto* sounds = te->getChildByName ("Sounds"))
+                    if (auto* sound = sounds->getChildByName ("Sound"))
+                        t.name = childText (sound, "Name");
+            }
+
+            trackChordNames.push_back (std::move (chordNames));
             out.tracks.push_back (std::move (t));
         }
 
     // ---- 总小节 ---------------------------------------------------------------
     std::vector<std::vector<juce::String>> barsOfMaster;
+    bool gotKey = false;
     if (auto* ms = root->getChildByName ("MasterBars"))
         for (auto* me : ms->getChildWithTagNameIterator ("MasterBar"))
         {
             RawMasterBar mb;
+            if (! gotKey)
+                if (auto* key = me->getChildByName ("Key"))
+                {
+                    out.keyFifths = juce::jlimit (-7, 7, childText (key, "AccidentalCount").getIntValue());
+                    out.keyMinor = childText (key, "Mode").containsIgnoreCase ("Minor");
+                    gotKey = true;
+                }
             const auto time = childText (me, "Time");
             if (time.containsChar ('/'))
             {
@@ -950,6 +980,12 @@ bool importGpif (const juce::String& xmlText, RawScore& out, juce::String& error
                         RawBeat beat;
                         beat.grace = bi.grace;
                         beat.duration = rhythmBeats.count (bi.rhythm) ? rhythmBeats[bi.rhythm] : 1.0;
+                        beat.lyric = bi.lyric;
+                        if (bi.chordId.isNotEmpty() && ti < trackChordNames.size())
+                        {
+                            auto it = trackChordNames[ti].find (bi.chordId);
+                            if (it != trackChordNames[ti].end()) beat.chord = it->second;
+                        }
                         for (auto& nid : bi.noteIds)
                         {
                             auto it = notes.find (nid);
@@ -1033,5 +1069,6 @@ std::unique_ptr<Song> loadSongFile (const juce::File& file, juce::String& error)
     song->file = file;
     if (song->title.isEmpty())
         song->title = file.getFileNameWithoutExtension();
+    loadLyricSidecar (*song);
     return song;
 }

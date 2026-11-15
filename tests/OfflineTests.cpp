@@ -26,6 +26,7 @@
 #include "practice/PracticeLog.h"
 #include <cstdio>
 #include <atomic>
+#include <limits>
 #include <thread>
 #include <juce_dsp/juce_dsp.h>
 
@@ -151,6 +152,7 @@ static int renderHighwaySnapshots (const juce::File& songFile, const juce::File&
         double beat = frac * len;
         for (auto& n : notes) if (n.start >= beat) { beat = juce::jmax (0.0, n.start - 0.02); break; }
         panel.getHighway().setFrozenPosition (beat);
+        panel.getScoreView().setFrozenPosition (beat);
         auto img = panel.createComponentSnapshot (panel.getLocalBounds(), true, 1.0f);
         juce::PNGImageFormat png;
         auto f = outDir.getChildFile ("highway_" + juce::String (i++) + ".png");
@@ -914,6 +916,36 @@ int runOfflineTests (int argc, char* argv[])
             maxStep = juce::jmax (maxStep, std::abs (outL[i] - outL[i - 1]));
         // 0.3 振幅 220 Hz 正弦本身的最大斜率约 0.0086；+6 dB 后约 0.017
         check (maxStep < 0.04f, T ("最大相邻样本跳变 ") + juce::String (maxStep, 4) + T ("（无爆音阈值 0.04）"));
+    }
+
+    // ---------------------------------------------------------------------
+    std::printf ("\n== 3b. 音频保护：非有限 / 超范围输入\n");
+    {
+        // A bad driver or a corrupted state can hand the engine NaN, Inf or a
+        // far out-of-range sample. The input/chain guards must keep the output
+        // finite and bounded so it can never become a full-scale bang.
+        AudioEngine engine;
+        engine.prepareForOffline (sr, block);
+        engine.setOutputGainDb (0.0f);
+        EffectChain chain (engine);
+        chain.insert (chain.createBuiltin ("boost"));
+
+        const int n = block * 4;
+        std::vector<float> in ((size_t) n, 0.0f), l ((size_t) n), r ((size_t) n);
+        for (int i = 0; i < n; ++i)
+            in[(size_t) i] = 0.25f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / sr);
+        in[(size_t) (block / 2)] = std::numeric_limits<float>::quiet_NaN();
+        in[(size_t) (block + 3)] = std::numeric_limits<float>::infinity();
+        in[(size_t) (2 * block + 1)] = 1.0e9f;
+
+        engine.processOffline (in.data(), l.data(), r.data(), n);
+        chain.collectGarbage();
+
+        const auto st = stats (l, r, 0);
+        const auto guardHits = engine.takeChainGuardHits();
+        check (st.finite && st.peak <= 8.0f && guardHits > 0,
+               T ("非有限输入后输出仍有限，峰值 ") + db (st.peak) + T ("，保护触发 ")
+                   + juce::String ((int) guardHits));
     }
 
     // ---------------------------------------------------------------------

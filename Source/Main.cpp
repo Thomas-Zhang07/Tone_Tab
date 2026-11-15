@@ -48,6 +48,24 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
        #if defined(TONE_TESTS_EMBEDDED)
+        // 离线截图：Tone_Tab.exe --highway <谱子路径> <输出目录>
+        // （Windows Smart App Control 会拦第二个未签名的控制台程序，所以塞进主程序里跑）
+        if (commandLine.contains ("--highway"))
+        {
+            auto tokens = juce::StringArray::fromTokens (commandLine, true);
+            std::vector<std::string> storage;
+            storage.push_back ("Tone_Tab");
+            for (auto& t : tokens)
+                storage.push_back (t.unquoted().toStdString());
+
+            std::vector<char*> argv;
+            for (auto& s : storage)
+                argv.push_back (s.data());
+            setApplicationReturnValue (runOfflineTests ((int) argv.size(), argv.data()));
+            quit();
+            return;
+        }
+
         if (commandLine.contains ("--run-tests"))
         {
             auto outDir = juce::File::getCurrentWorkingDirectory().getChildFile ("build").getChildFile ("test-out");
