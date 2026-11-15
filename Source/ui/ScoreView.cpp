@@ -286,16 +286,15 @@ void ScoreView::timerCallback()
 
     if (following)
     {
+        // 进入下一行（下一“页”）时整行翻过去，而不是等播放头跑到屏幕底下
         const int sys = systemForBeat (currentBeat());
-        if (sys >= 0)
+        if (sys >= 0 && sys != lastFollowSystem)
         {
             const auto& s = systems[(size_t) sys];
             const int viewH = juce::jmax (1, scoreBounds.getHeight());
-            if (s.y < scrollY + 8 || s.y + s.height > scrollY + viewH - 8)
-            {
-                scrollY = juce::jlimit (0, juce::jmax (0, contentHeight - viewH), s.y - 8);
-                lastFollowSystem = sys;
-            }
+            scrollY = juce::jlimit (0, juce::jmax (0, contentHeight - viewH), s.y - 8);
+            lastFollowSystem = sys;
+            repaint();
         }
     }
     repaint();
@@ -1098,6 +1097,7 @@ void ScoreView::mouseDown (const juce::MouseEvent& e)
     const auto& bar = song->bars[(size_t) barIdx];
     const float frac = juce::jlimit (0.0f, 0.999f, ((float) e.x - (float) left - (float) rel * barW) / barW);
     player.seek (bar.start + (double) frac * bar.length);
+    setFollowing (true);
     repaint();
 }
 

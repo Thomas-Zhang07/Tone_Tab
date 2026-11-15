@@ -42,7 +42,7 @@ public:
         {
             const float fit = juce::jmin (display->userArea.getWidth() / 1240.0f,
                                           display->userArea.getHeight() / 800.0f);
-            juce::Desktop::getInstance().setGlobalScaleFactor (juce::jlimit (0.75f, 1.30f, fit));
+            juce::Desktop::getInstance().setGlobalScaleFactor (juce::jlimit (0.75f, 1.0f, fit));
         }
 
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
