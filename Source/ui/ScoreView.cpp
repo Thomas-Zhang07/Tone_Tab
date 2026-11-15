@@ -87,6 +87,12 @@ ScoreView::ScoreView (TabPlayer& p) : player (p)
     zoomOutButton.onClick = [this] { setBarsPerSystem (barsPerSystem + 1); };
     addAndMakeVisible (zoomOutButton);
 
+    judgeButton.setButtonText (TR ("Judge", "判定"));
+    judgeButton.setTooltip (TR ("Judge your playing (Perfect / Good / wrong / miss)", "弹奏判定（Perfect / Good / 错音 / Miss）"));
+    judgeButton.onClick = [this] { if (onToggleJudge) onToggleJudge(); };
+    addAndMakeVisible (judgeButton);
+    setJudgeEnabled (true);
+
     updateZoomButtons();
     startTimerHz (30);
 }
@@ -100,6 +106,7 @@ void ScoreView::setSong (std::shared_ptr<const Song> s, int trackIndex)
     scrollY = 0;
     lastFollowSystem = -1;
     barAccuracy.clear();
+    setFollowing (true);
     rebuildLayout();
     repaint();
 }
@@ -158,7 +165,16 @@ void ScoreView::setJudgeSession (std::shared_ptr<JudgeSession> session, bool wai
 void ScoreView::setJudgeVisible (bool visible)
 {
     judgeVisible = visible;
+    if (! visible) barAccuracy.clear();
+    judgeButton.setButtonText (visible ? TR ("Judge on", "判定开") : TR ("Judge off", "判定关"));
+    judgeButton.setColour (juce::TextButton::buttonColourId,
+                           visible ? accent.darker (0.35f) : juce::Colour (0xff30343b));
     repaint();
+}
+
+void ScoreView::setJudgeEnabled (bool enabled)
+{
+    setJudgeVisible (enabled);
 }
 
 void ScoreView::setFollowing (bool shouldFollow)
@@ -178,9 +194,10 @@ void ScoreView::resized()
     scoreBounds = area.reduced (8, 0);
 
     const int buttonY = panelBounds.getBottom() - 30;
-    zoomOutButton.setBounds (panelBounds.getRight() - 56, buttonY, 26, 24);
-    zoomInButton.setBounds (panelBounds.getRight() - 28, buttonY, 26, 24);
-    followButton.setBounds (panelBounds.getX(), buttonY, panelBounds.getWidth() - 62, 24);
+    zoomOutButton.setBounds (panelBounds.getRight() - 68, buttonY, 30, 24);
+    zoomInButton.setBounds (panelBounds.getRight() - 34, buttonY, 30, 24);
+    judgeButton.setBounds (panelBounds.getRight() - 138, buttonY, 66, 24);
+    followButton.setBounds (panelBounds.getX(), buttonY, panelBounds.getWidth() - 146, 24);
     rebuildLayout();
 }
 
@@ -369,22 +386,19 @@ void ScoreView::paintSystem (juce::Graphics& g, const Sys& sys)
     paintTimeSignature (g, (float) scoreBounds.getX() + 47.0f, (float) notationBottom,
                         firstBar.numerator, firstBar.denominator);
 
-    // 弦名（左边）
+    // 弦名（左边）：传统六线谱写法 e B G D A E，不用游戏式的彩色圆球
     for (int s = 0; s < strings; ++s)
     {
         const float sy = (float) (tabTop + s * tabSpacing);
         const auto c = stringColour[juce::jlimit (0, 7, s)];
-        g.setColour (c);
-        g.fillEllipse ((float) scoreBounds.getX() + 6.0f, sy - 9.0f, 18.0f, 18.0f);
-        g.setColour (juce::Colours::white);
-        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.drawText (juce::String (s + 1), juce::Rectangle<float> ((float) scoreBounds.getX() + 6.0f, sy - 9.0f, 18.0f, 18.0f),
-                    juce::Justification::centred);
+        g.setColour (c.withAlpha (0.8f));
+        g.fillEllipse ((float) scoreBounds.getX() + 8.0f, sy - 3.0f, 6.0f, 6.0f);
         if (s < (int) tr.tuning.size())
         {
-            g.setColour (dimInk);
-            g.setFont (juce::FontOptions (11.5f));
-            g.drawText (stringLetter (tr.tuning[(size_t) s]), scoreBounds.getX() + 28, (int) sy - 9, 24, 18,
+            const auto letter = stringLetter (tr.tuning[(size_t) s]);
+            g.setColour (ink.withAlpha (0.8f));
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (s == 0 ? letter.toLowerCase() : letter, scoreBounds.getX() + 18, (int) sy - 10, 24, 20,
                         juce::Justification::centredLeft);
         }
     }
@@ -448,10 +462,13 @@ void ScoreView::paintSystem (juce::Graphics& g, const Sys& sys)
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (juce::String (bar.sourceIndex + 1), (int) bx + 3, y + 23, 40, 14, juce::Justification::centredLeft);
 
-        // 命中率色带
-        if (! barAccuracy.empty() && b < (int) barAccuracy.size() && barAccuracy[(size_t) b] >= 0.0f)
+        // 命中率色带：只显示当前小节附近，避免整页都是红色
+        const int currentBarForAccuracy = song->barIndexAt (nowBeat);
+        if (judgeVisible && ! barAccuracy.empty() && b < (int) barAccuracy.size()
+            && barAccuracy[(size_t) b] >= 0.0f
+            && currentBarForAccuracy >= 0 && std::abs (b - currentBarForAccuracy) <= 3)
         {
-            g.setColour (accuracyColour (barAccuracy[(size_t) b]));
+            g.setColour (accuracyColour (barAccuracy[(size_t) b]).withAlpha (0.55f));
             g.fillRect (bx, (float) y + 20.0f, barW - 1.0f, 2.0f);
         }
 
@@ -648,7 +665,6 @@ void ScoreView::paintTab (juce::Graphics& g, const Sys& sys, juce::Rectangle<int
             if (! juce::isPositiveAndBelow (n->string, strings))
                 continue;
             const float y = (float) (tabTop + n->string * tabSpacing);
-            const auto c = stringColour[juce::jlimit (0, 7, n->string)];
             const juce::String label = n->dead ? juce::String::fromUTF8 ("\xc3\x97") : juce::String (n->fret);
             const float boxW = juce::jmax (20.0f, 10.0f + 9.0f * (float) label.length());
 
@@ -658,36 +674,41 @@ void ScoreView::paintTab (juce::Graphics& g, const Sys& sys, juce::Rectangle<int
                 const float xEnd = (float) barArea.getX() + 7.0f
                                    + (float) ((juce::jmin (start + n->length, bar.start + bar.length) - bar.start)
                                               / juce::jmax (1.0e-9, bar.length)) * juce::jmax (8.0f, (float) barArea.getWidth() - 14.0f);
-                g.setColour (c.withAlpha (0.22f));
+                g.setColour (ink.withAlpha (0.16f));
                 g.fillRect (x + boxW * 0.5f, y - 1.0f, juce::jmax (0.0f, xEnd - x - boxW * 0.5f), 2.0f);
             }
 
             auto box = juce::Rectangle<float> (x - boxW * 0.5f, y - 9.0f, boxW, 18.0f);
-            g.setColour (bg.withAlpha (0.92f));
+            g.setColour (bg.withAlpha (0.94f));
             g.fillRoundedRectangle (box, 4.0f);
-            g.setColour (c.withAlpha (0.9f));
-            g.drawRoundedRectangle (box, 4.0f, 1.0f);
-            g.setColour (juce::Colours::white);
+            g.setColour (ink.withAlpha (0.28f));
+            g.drawRoundedRectangle (box, 4.0f, 0.8f);
+            g.setColour (ink);
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             g.drawText (label, box, juce::Justification::centred);
 
-            // 判定结果
+            // 判定结果：只在正在弹的小节里画一个小圆点，过去的红框太吵
             if (judge != nullptr && judgeVisible)
             {
-                const int ni = (int) std::distance (notes.begin(), n);
-                if (ni < (int) judge->noteToEvent.size() && judge->noteToEvent[(size_t) ni] >= 0)
+                const int currentBar = song->barIndexAt (currentBeat());
+                if (currentBar >= 0 && song->barIndexAt (n->start) == currentBar)
                 {
-                    const auto v = judge->verdictOf (judge->noteToEvent[(size_t) ni]);
-                    if (v != Verdict::pending && v != Verdict::perfect && v != Verdict::good)
+                    const int ni = (int) std::distance (notes.begin(), n);
+                    if (ni < (int) judge->noteToEvent.size() && judge->noteToEvent[(size_t) ni] >= 0)
                     {
-                        const auto vc = v == Verdict::miss ? juce::Colour (0xffff4d4d) : juce::Colour (0xffff8a3d);
-                        g.setColour (vc);
-                        g.drawRoundedRectangle (box.expanded (2.0f), 5.0f, 2.0f);
-                    }
-                    else if (v == Verdict::perfect || v == Verdict::good)
-                    {
-                        g.setColour ((v == Verdict::perfect ? juce::Colour (0xffffd34d) : juce::Colour (0xff5dd879)).withAlpha (0.8f));
-                        g.drawRoundedRectangle (box.expanded (1.5f), 5.0f, 1.5f);
+                        const auto v = judge->verdictOf (judge->noteToEvent[(size_t) ni]);
+                        if (v == Verdict::miss || v == Verdict::wrongNote)
+                        {
+                            const auto vc = v == Verdict::miss ? juce::Colour (0xffff4d4d) : juce::Colour (0xffff8a3d);
+                            g.setColour (vc.withAlpha (0.95f));
+                            g.fillEllipse (box.getRight() - 5.0f, box.getY() - 2.0f, 7.0f, 7.0f);
+                            g.fillRect (box.getX(), box.getBottom() - 1.0f, box.getWidth(), 1.5f);
+                        }
+                        else if (v == Verdict::perfect || v == Verdict::good)
+                        {
+                            g.setColour ((v == Verdict::perfect ? juce::Colour (0xffffd34d) : juce::Colour (0xff5dd879)).withAlpha (0.85f));
+                            g.fillEllipse (box.getRight() - 5.0f, box.getY() - 2.0f, 6.0f, 6.0f);
+                        }
                     }
                 }
             }

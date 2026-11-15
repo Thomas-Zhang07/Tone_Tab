@@ -133,11 +133,12 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
     {
         settings.setValue ("scoreBars2", bars);
     };
+    scoreView.onToggleJudge = [this] { judgeToggle.triggerClick(); };
 
     playButton.setButtonText (TR ("▶ Play", "▶ 播放"));
     playButton.onClick = [this] { togglePlay(); };
     playButton.setColour (juce::TextButton::buttonColourId, accent.darker (0.3f));
-    rewindButton.setButtonText (T ("⏮"));
+    rewindButton.setButtonText ("|<");
     rewindButton.setTooltip (TR ("Back to the start (or loop point A when looping)", "回到开头（有循环时回到 A 点）"));
     rewindButton.onClick = [this] { player.seek (player.isLooping() ? player.getLoopA() : 0.0); };
     prevBarButton.setButtonText (TR ("◀ Bar", "◀ 小节"));
@@ -229,6 +230,7 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
             judgeToggle.setToggleState (true, juce::dontSendNotification);
             judge.setEnabled (true);
             highway.setJudgeVisible (true);
+            scoreView.setJudgeEnabled (true);
         }
         judge.setWaitMode (on);
         judge.resetResults();
@@ -629,8 +631,12 @@ void PracticePanel::togglePlay()
     if (song == nullptr) { chooseFile(); return; }
     summary.setVisible (false);
     const bool play = ! player.isPlaying();
-    if (play && drums.isPlaying())
-        drums.setPlaying (false);           // 谱子自带节奏，先停掉鼓机
+    if (play)
+    {
+        if (drums.isPlaying())
+            drums.setPlaying (false);       // 谱子自带节奏，先停掉鼓机
+        scoreView.setFollowing (true);      // 开始播放时把谱面拉回当前小节
+    }
     player.setPlaying (play);
 }
 

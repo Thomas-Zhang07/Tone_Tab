@@ -30,8 +30,10 @@ public:
 
     void setFollowing (bool shouldFollow);
     bool isFollowing() const { return following; }
+    void setJudgeEnabled (bool enabled);
 
     std::function<void (int)> onBarsPerSystemChanged;
+    std::function<void()> onToggleJudge;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -88,7 +90,7 @@ private:
     int lastFollowSystem = -1;
 
     juce::Rectangle<int> scoreBounds, panelBounds;
-    juce::TextButton followButton, zoomInButton, zoomOutButton;
+    juce::TextButton followButton, zoomInButton, zoomOutButton, judgeButton;
     void updateZoomButtons();
 
     std::shared_ptr<JudgeSession> judge;
