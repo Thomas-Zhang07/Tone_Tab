@@ -100,8 +100,22 @@ void Looper::capture (const float* left, const float* right, int numSamples) noe
     if (! enabled || numSamples <= 0 || inputBuffer.getNumSamples() < numSamples)
         return;
 
-    juce::FloatVectorOperations::copy (inputBuffer.getWritePointer (0), left, numSamples);
-    juce::FloatVectorOperations::copy (inputBuffer.getWritePointer (1), right, numSamples);
+    auto* l = inputBuffer.getWritePointer (0);
+    auto* r = inputBuffer.getWritePointer (1);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        // Nothing non-finite or absurd may be stored in a loop: a single bad
+        // sample would otherwise be replayed on every pass. +/-4 keeps plenty
+        // of headroom for the loudest legitimate chain.
+        float a = left[i];
+        float b = right[i];
+        if (! std::isfinite (a)) a = 0.0f;
+        else                     a = juce::jlimit (-4.0f, 4.0f, a);
+        if (! std::isfinite (b)) b = 0.0f;
+        else                     b = juce::jlimit (-4.0f, 4.0f, b);
+        l[i] = a;
+        r[i] = b;
+    }
     captured = numSamples;
 }
 

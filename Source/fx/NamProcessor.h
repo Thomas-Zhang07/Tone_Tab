@@ -22,6 +22,7 @@ public:
 
     void prepareEffect (double sampleRate, int maxBlockSize) override;
     void processEffect (juce::AudioBuffer<float>& buffer) override;
+    void resetEffect() override;
     int effectLatencySamples() const override;
 
 protected:

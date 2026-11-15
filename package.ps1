@@ -19,7 +19,7 @@ foreach ($p in @($stage, $tmp, $zipFile)) { if (Test-Path $p) { Remove-Item $p -
 New-Item -ItemType Directory -Force $stage | Out-Null
 New-Item -ItemType Directory -Force $tmp | Out-Null
 
-Write-Host "[1/4] Copying app, plug-in and tone assets..."
+Write-Host "[1/5] Copying app, plug-in and tone assets..."
 Copy-Item (Join-Path $root 'Tone_Tab.exe') $stage
 
 $vst3 = Join-Path $root 'build\Tone_TabPlugin_artefacts\Release\VST3\Tone_Tab.vst3'
@@ -40,6 +40,79 @@ if (Test-Path $gvDir) {
     $gvCount = (Get-ChildItem $gvDir -Include *.png,*.jpg -Recurse -File).Count
     if ($gvCount -lt 6) {
         Write-Host "  note: assets\gervana has only $gvCount artwork files (6 expected)" -ForegroundColor Yellow
+    }
+}
+
+# Windows' built-in unzip fails with "Path too long" (0x80010135) when the
+# extracted path exceeds MAX_PATH. A few community captures have very long
+# file names; shorten them in the package only, keeping the original name as
+# display metadata so the browser still shows it.
+Write-Host "      Shortening long capture file names (Windows path limit)..."
+$namDir   = Join-Path (Join-Path $stage 'assets') 'nam'
+$shortened = 0
+if (Test-Path $namDir)
+{
+    $indexPath = Join-Path $namDir 'index.json'
+    if (Test-Path $indexPath)
+    {
+        $index = Get-Content $indexPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $index = @($index)
+        $renames = @{}
+        $mapRows = @()
+        foreach ($item in $index)
+        {
+            $rel = [string]$item.file
+            if (-not $rel) { continue }
+            $base = [IO.Path]::GetFileName($rel)
+            if ($base.Length -le 100) { continue }
+
+            $dir  = [IO.Path]::GetDirectoryName($rel)
+            $stem = [IO.Path]::GetFileNameWithoutExtension($base)
+            $sha  = [Security.Cryptography.SHA256]::Create()
+            $hash = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($rel.ToLowerInvariant())))).Replace('-', '').Substring(0, 8).ToLowerInvariant()
+            $sha.Dispose()
+            $trimmed = $stem.Substring(0, [Math]::Min(60, $stem.Length)).TrimEnd(' ', '.', '_')
+            $newBase = "$trimmed`_$hash.nam"
+            $newRel  = if ($dir) { Join-Path $dir $newBase } else { $newBase }
+            $src = Join-Path $namDir $rel
+            $dst = Join-Path $namDir $newRel
+            if (-not (Test-Path -LiteralPath $src)) { throw "Index entry not found: $rel" }
+            if (Test-Path -LiteralPath $dst) { throw "Shortened name collision: $newRel" }
+            Move-Item -LiteralPath $src -Destination $dst
+
+            $oldKey = $rel.Replace('\', '/')
+            $newKey = $newRel.Replace('\', '/')
+            if ($null -eq $item.metadata)
+            {
+                $item | Add-Member -NotePropertyName metadata -NotePropertyValue ([pscustomobject]@{ name = $stem })
+            }
+            elseif ([string]::IsNullOrEmpty([string]$item.metadata.name))
+            {
+                $item.metadata.name = $stem
+            }
+            $item.file = $newKey
+            $renames[$oldKey] = $newKey
+            $mapRows += [pscustomobject]@{ original = $oldKey; packaged = $newKey; display_name = $stem }
+            $shortened++
+        }
+
+        if ($shortened -gt 0)
+        {
+            $json = ConvertTo-Json -InputObject $index -Depth 16
+            [IO.File]::WriteAllText($indexPath, $json, (New-Object Text.UTF8Encoding($false)))
+            $mapRows | Export-Csv (Join-Path $namDir 'PACKAGED_NAME_MAP.csv') -NoTypeInformation -Encoding UTF8
+
+            Get-ChildItem (Join-Path $stage 'presets') -Filter *.xml -File -ErrorAction SilentlyContinue | ForEach-Object {
+                $text = Get-Content $_.FullName -Raw -Encoding UTF8
+                $updated = $text
+                foreach ($k in $renames.Keys) { $updated = $updated.Replace($k, $renames[$k]) }
+                if ($updated -ne $text) { [IO.File]::WriteAllText($_.FullName, $updated, (New-Object Text.UTF8Encoding($false))) }
+            }
+        }
+        Write-Host ("        shortened: {0} of {1} models" -f $shortened, $index.Count)
+
+        $missing = @($index | Where-Object { -not (Test-Path -LiteralPath (Join-Path $namDir ([string]$_.file))) })
+        if ($missing.Count -gt 0) { throw ("Catalog points at {0} missing model file(s), e.g. {1}" -f $missing.Count, $missing[0].file) }
     }
 }
 
@@ -73,7 +146,7 @@ Copy-Item (Join-Path $root 'README.md') $stage
 $docs = Join-Path $root 'docs'
 if (Test-Path $docs) { Copy-Item $docs (Join-Path $stage 'docs') -Recurse }
 
-Write-Host "[2/4] Bundling source (AGPLv3)..."
+Write-Host "[2/5] Bundling source (AGPLv3)..."
 $src = Join-Path $tmp 'Tone_Tab-source'
 New-Item -ItemType Directory $src | Out-Null
 foreach ($item in @('Source', 'tests', 'tools', 'licenses', 'docs', 'CMakeLists.txt', 'CMakePresets.json',
@@ -90,11 +163,11 @@ foreach ($z in @('JUCE-9.0.4.zip', 'NAM-core.zip')) {
 [IO.Compression.ZipFile]::CreateFromDirectory($src, (Join-Path $stage 'source.zip'),
     [IO.Compression.CompressionLevel]::Optimal, $true, [Text.Encoding]::UTF8)
 
-Write-Host "[3/4] Creating archive..."
+Write-Host "[3/5] Creating archive..."
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipFile,
     [IO.Compression.CompressionLevel]::Optimal, $true, [Text.Encoding]::UTF8)
 
-Write-Host "[4/4] Cleaning temporary files..."
+Write-Host "[4/5] Cleaning temporary files..."
 Remove-Item $tmp -Recurse -Force
 
 $mb = [math]::Round((Get-Item $zipFile).Length / 1MB, 1)

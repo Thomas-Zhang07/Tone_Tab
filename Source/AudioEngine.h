@@ -54,6 +54,17 @@ public:
     float takeOutputPeak()                { return outputPeak.exchange (0.0f); }
     bool  takeInputClipped()              { return inputClipped.exchange (false); }
     bool  takeOutputClipped()             { return outputClipped.exchange (false); }
+
+    // Safety-stage counters. Non-zero means a non-finite or wildly out-of-range
+    // sample was caught before it could reach the driver (or the loop buffer).
+    uint32_t getChainGuardHits() const    { return chainGuardHits.load(); }
+    uint32_t getOutputGuardHits() const   { return outputGuardHits.load(); }
+    uint32_t getDeviceRestarts() const    { return deviceRestarts.load(); }
+    uint32_t takeChainGuardHits()         { return chainGuardHits.exchange (0); }
+    uint32_t takeOutputGuardHits()        { return outputGuardHits.exchange (0); }
+    // How often the device has (re)started; a bang that lines up with one of
+    // these points at the driver rather than the app's signal path.
+    uint32_t takeDeviceRestarts()         { return deviceRestarts.exchange (0); }
     bool  isGuitarChannelActive() const   { return guitarChannelActive.load(); }
 
     double copyRecentDrySamples (float* dest, int numSamples) const;
@@ -93,6 +104,8 @@ private:
     std::atomic<float> outputPeak { 0.0f };
     std::atomic<bool>  inputClipped { false }, outputClipped { false };
     std::atomic<bool>  guitarChannelActive { false };
+    std::atomic<uint32_t> chainGuardHits { 0 }, outputGuardHits { 0 };
+    std::atomic<uint32_t> deviceRestarts { 0 };
 
     static constexpr int maxDeviceChannels = 64;
     std::atomic<int> activeIndexForDeviceChannel[maxDeviceChannels];

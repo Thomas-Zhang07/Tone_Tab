@@ -308,6 +308,26 @@ void Judge::processPending()
     if (resetRequested.exchange (false))
         resetFrom (-1.0e9, false);
 
+    // No song is loaded (Tone / Drums / Loop views): nothing can be judged, so
+    // drain the ring cheaply instead of running the spectral analysis. The
+    // high-priority FFT work was needless CPU load and could starve the audio
+    // thread at small ASIO buffer sizes.
+    if (session == nullptr)
+    {
+        JudgeFeed::Block drained;
+        while (feed.popBlock (drained))
+        {
+            if (drained.n > 0)
+            {
+                if ((int) scratch.size() < drained.n)
+                    scratch.resize ((size_t) drained.n);
+                feed.popSamples (scratch.data(), drained.n);
+            }
+        }
+        haveLastBlock = false;
+        return;
+    }
+
     JudgeFeed::Block b;
     while (feed.popBlock (b))
     {

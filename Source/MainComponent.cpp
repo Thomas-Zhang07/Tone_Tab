@@ -659,6 +659,38 @@ void MainComponent::timerCallback()
     chain.collectGarbage();
     engine.getTabPlayer().releaseRetiredSongs();
 
+    // If the audio safety stage ever had to catch a non-finite or wildly
+    // out-of-range sample, or the device restarted by itself, leave a
+    // breadcrumb. A clean log with a loud bang points at the driver; guard
+    // entries here point at the app's signal path.
+    if (engine.getChainGuardHits() > 0 || engine.getOutputGuardHits() > 0
+        || engine.getDeviceRestarts() > 0)
+    {
+        const auto now = juce::Time::getMillisecondCounter();
+        if (now - lastGuardLogMs > 1000)
+        {
+            lastGuardLogMs = now;
+            const auto chainHits = engine.takeChainGuardHits();
+            const auto outHits = engine.takeOutputGuardHits();
+            const auto restarts = engine.takeDeviceRestarts();
+
+            juce::String line = juce::Time::getCurrentTime().toString (true, true);
+            line << "  chain=" << (int) chainHits << " output=" << (int) outHits;
+            if (restarts > 0)
+                line << " device-restarts=" << (int) restarts;
+            if (auto* d = deviceManager.getCurrentAudioDevice())
+                line << "  " << d->getTypeName() << "/" << d->getName()
+                     << " " << juce::String (d->getCurrentSampleRate() / 1000.0, 1) << "kHz"
+                     << " " << d->getCurrentBufferSizeSamples() << "smp"
+                     << " cpu " << juce::roundToInt (deviceManager.getCpuUsage() * 100.0f) << "%";
+            line << "\n";
+
+            auto file = AppPaths::userDataDir().getChildFile ("audio-guard.log");
+            file.getParentDirectory().createDirectory();
+            file.appendText (line);
+        }
+    }
+
     if (++frameCounter % 15 == 0)
         refreshStatus();
 

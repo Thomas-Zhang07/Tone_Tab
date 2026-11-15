@@ -85,6 +85,19 @@ bool NamProcessor::loadModel (const juce::File& file, juce::String& error)
     }
 }
 
+void NamProcessor::resetEffect()
+{
+    // The tone stack is the only stateful part that can latch onto NaN and keep
+    // producing noise; the model itself is feed-forward.
+    if (toneStack != nullptr)
+    {
+        toneStack->low.reset();
+        toneStack->mid.reset();
+        toneStack->high.reset();
+        toneStack->last[0] = toneStack->last[1] = toneStack->last[2] = -100.0f;
+    }
+}
+
 bool NamProcessor::hasSampleRateMismatch() const
 {
     // When resampling is active the mismatch is already corrected.

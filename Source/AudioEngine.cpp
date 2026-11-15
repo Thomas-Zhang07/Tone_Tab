@@ -1,4 +1,5 @@
 #include "AudioEngine.h"
+#include <cmath>
 
 AudioEngine::AudioEngine()
     : dryRing ((size_t) ringSize, 0.0f)
@@ -100,6 +101,7 @@ void AudioEngine::prepareInternal (double sr, int block)
 
 void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
+    deviceRestarts.fetch_add (1, std::memory_order_relaxed);
     updateActiveInputMap (device);
     prepareInternal (device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
 
@@ -150,6 +152,26 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
         float* r = chainBuffer.getWritePointer (1);
         processSubBlock (in != nullptr ? in + pos : nullptr, l, r, n);
 
+        // Last line of defence: never hand the driver a non-finite or
+        // over-full-scale sample. Some ASIO/WDM paths convert floats to
+        // integers without saturating, so one bad sample can turn into a
+        // full-scale bang (or worse). Clamp here, after everything is mixed.
+        bool extreme = false;
+        for (int i = 0; i < n; ++i)
+        {
+            float a = l[i];
+            if (! std::isfinite (a))      { l[i] = 0.0f; extreme = true; }
+            else if (a > 1.0f)            { l[i] = 1.0f; if (a > 2.0f) extreme = true; }
+            else if (a < -1.0f)           { l[i] = -1.0f; if (a < -2.0f) extreme = true; }
+
+            float b = r[i];
+            if (! std::isfinite (b))      { r[i] = 0.0f; extreme = true; }
+            else if (b > 1.0f)            { r[i] = 1.0f; if (b > 2.0f) extreme = true; }
+            else if (b < -1.0f)           { r[i] = -1.0f; if (b < -2.0f) extreme = true; }
+        }
+        if (extreme)
+            outputGuardHits.fetch_add (1, std::memory_order_relaxed);
+
         if (outL != nullptr && outR != nullptr)
         {
             juce::FloatVectorOperations::copy (outL + pos, l, n);
@@ -180,6 +202,28 @@ void AudioEngine::processSubBlock (const float* guitarIn, float* outL, float* ou
     {
         juce::FloatVectorOperations::clear (mono, n);
     }
+
+    // A driver or a loop-back route should never deliver a non-finite sample,
+    // but if one appears, keep it out of the recording, the effect chain and
+    // the loop buffer.
+    bool inputNonFinite = false;
+    for (int i = 0; i < n; ++i)
+    {
+        if (! std::isfinite (mono[i]))
+        {
+            mono[i] = 0.0f;
+            inputNonFinite = true;
+        }
+        else if (mono[i] > 8.0f || mono[i] < -8.0f)
+        {
+            // A hot plug/unplug transient can be far beyond any real guitar
+            // level; feeding it into an A2 model can poison its state.
+            mono[i] = juce::jlimit (-8.0f, 8.0f, mono[i]);
+            inputNonFinite = true;
+        }
+    }
+    if (inputNonFinite)
+        chainGuardHits.fetch_add (1, std::memory_order_relaxed);
 
     // 1b. Playback substitutes the input; recording captures the raw input.
     if (practiceEnabled.load())
@@ -263,6 +307,45 @@ void AudioEngine::processSubBlock (const float* guitarIn, float* outL, float* ou
     // Remove any DC left by asymmetric effects or a third-party plug-in.
     masterDc.processBlock (outL, n, 0);
     masterDc.processBlock (outR, n, 1);
+
+    // Guard the post-effects signal before the loop station records it, so a
+    // transient NaN/Inf from an effect or NAM model can never end up in a loop
+    // and be replayed later. Everything above +/-8 is already an internal
+    // fault; normal guitar chains peak well below that.
+    {
+        uint32_t bad = 0;
+        bool nonFinite = false;
+        for (int i = 0; i < n; ++i)
+        {
+            float a = outL[i];
+            if (! std::isfinite (a)) { a = 0.0f; nonFinite = true; ++bad; }
+            else if (a > 8.0f)       { a = 8.0f; ++bad; }
+            else if (a < -8.0f)      { a = -8.0f; ++bad; }
+
+            float b = outR[i];
+            if (! std::isfinite (b)) { b = 0.0f; nonFinite = true; ++bad; }
+            else if (b > 8.0f)       { b = 8.0f; ++bad; }
+            else if (b < -8.0f)      { b = -8.0f; ++bad; }
+
+            outL[i] = a;
+            outR[i] = b;
+        }
+        if (nonFinite)
+        {
+            // A non-finite value usually means a stateful filter or model has
+            // latched onto NaN/Inf; it would otherwise stay poisoned and keep
+            // emitting garbage (heard as sustained noise). Reset the built-in
+            // state so the chain recovers instead of needing a preset reload.
+            masterDc.reset();
+            for (auto* snapshot : { current, incoming })
+                if (snapshot != nullptr)
+                    for (auto& slot : snapshot->slots)
+                        if (slot != nullptr && slot->kind != EffectSlot::Kind::vst3)
+                            slot->getProcessor().reset();
+        }
+        if (bad > 0)
+            chainGuardHits.fetch_add (1, std::memory_order_relaxed);
+    }
 
     // The loop station records the tone after the effects chain but before the
     // guitar level / monitor control, so muting the live guitar still captures

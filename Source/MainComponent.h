@@ -83,6 +83,7 @@ private:
     int frameCounter = 0;
     bool chainDirty = false;
     bool spaceHeld = false;
+    juce::uint32 lastGuardLogMs = 0;
 
     juce::TooltipWindow tooltips { this, 600 };
 
