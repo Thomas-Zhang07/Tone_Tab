@@ -793,7 +793,7 @@ void MainComponent::resized()
         p.removeFromBottom (4);
 
         // The vent sits on the same row as the monitor switch, at the right.
-        tubes.setBounds (monitorToggle.getBounds().removeFromRight (120).translated (0, -2));
+        tubes.setBounds (monitorToggle.getBounds().removeFromRight (120));
         monitorToggle.setBounds (monitorToggle.getBounds().withTrimmedRight (128));
         p.removeFromTop (4);
 

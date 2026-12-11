@@ -185,20 +185,21 @@ namespace amp
     inline void drawVent (juce::Graphics& g, juce::Rectangle<float> r, float glow)
     {
         glow = juce::jlimit (0.0f, 1.0f, glow);
-        const float slotH = 3.0f, gap = 4.0f, slant = 5.0f;
+        const float slotH = 3.0f, gap = 3.0f, slant = 4.0f;
         const int rows = juce::jmax (1, (int) ((r.getHeight() + gap) / (slotH + gap)));
         const float top = r.getCentreY() - ((float) rows * (slotH + gap) - gap) * 0.5f;
 
         for (int i = 0; i < rows; ++i)
         {
             const float y = top + (float) i * (slotH + gap);
-            // slots get shorter towards the bottom, like a louvre cut on a slant
-            const float inset = (float) i * 5.0f;
+            // each row steps sideways, so the block of slots leans like a louvre
+            const float inset = 0.0f;
+            const float lean = (float) (rows - 1 - i) * 3.0f - (float) (rows - 1) * 1.5f;
             juce::Path slot;
-            slot.startNewSubPath (r.getX() + inset + slant, y);
-            slot.lineTo (r.getRight() - inset, y);
-            slot.lineTo (r.getRight() - inset - slant, y + slotH);
-            slot.lineTo (r.getX() + inset, y + slotH);
+            slot.startNewSubPath (r.getX() + inset + slant + lean, y);
+            slot.lineTo (r.getRight() - inset + lean, y);
+            slot.lineTo (r.getRight() - inset - slant + lean, y + slotH);
+            slot.lineTo (r.getX() + inset + lean, y + slotH);
             slot.closeSubPath();
 
             g.setColour (knobBlack);

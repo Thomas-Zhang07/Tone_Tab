@@ -228,7 +228,7 @@ public:
     {
         paintedGlow = glow;
         const auto r = getLocalBounds().toFloat();
-        amp::drawVent (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), 150.0f), r.getHeight()), glow);
+        amp::drawVent (g, r.withTrimmedLeft (juce::jmax (0.0f, r.getWidth() - 84.0f)).reduced (8.0f, 0.0f), glow);
     }
 
 private:
