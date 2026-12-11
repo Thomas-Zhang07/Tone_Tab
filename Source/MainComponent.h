@@ -65,6 +65,7 @@ private:
     juce::ToggleButton monitorToggle;
     LevelMeter inputMeter, outputMeter;
     TunerDisplay tuner;
+    TubeWindow tubes;
 
     std::unique_ptr<PresetBar> presetBar;
     std::unique_ptr<PedalBoard> pedalBoard;
@@ -79,7 +80,8 @@ private:
     View view = View::tone;
     juce::Label chainLabel;
 
-    juce::Rectangle<int> leftPanel, fxPanel, drumPanelArea, practiceArea;
+    juce::Rectangle<int> headerPlate, pilotLamp, leftPanel, fxPanel, boardArea, drumPanelArea, practiceArea;
+    bool deviceRunning = false;
     int frameCounter = 0;
     bool chainDirty = false;
     bool spaceHeld = false;

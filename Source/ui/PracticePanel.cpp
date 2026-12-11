@@ -1,13 +1,14 @@
 #include "PracticePanel.h"
+#include "AmpTheme.h"
 #include "drums/DrumMachine.h"
 #include "app/AppPaths.h"
 #include "Text.h"
 
 namespace
 {
-    const juce::Colour panelColour { 0xff222222 };
-    const juce::Colour mutedText   { 0xff9a9a9a };
-    const juce::Colour accent      { 0xff37b24d };
+    const juce::Colour panelColour = amp::panel;
+    const juce::Colour mutedText   = amp::muted;
+    const juce::Colour accent      = amp::amber;
 
     void styleLabel (juce::Label& l, float size, juce::Colour c = mutedText)
     {
@@ -251,7 +252,7 @@ PracticePanel::PracticePanel (TabPlayer& p, DrumMachine& d, Judge& j, Recorder& 
     trainerButton.setButtonText (TR ("Trainer…", "阶梯…"));
     trainerButton.setTooltip (TR ("Speed trainer: automatically speeds up when you play an A-B loop cleanly", "速度阶梯：A-B 循环里弹稳了就自动提速"));
     trainerButton.onClick = [this] { showTrainerSettings(); };
-    styleLabel (toolsStatus, 12.5f, juce::Colour (0xff9cc4ff));
+    styleLabel (toolsStatus, 12.5f, amp::amberHi);
     toolsStatus.setMinimumHorizontalScale (0.8f);
     for (auto* c : std::initializer_list<juce::Component*> { &recordButton, &replayButton, &trainerButton, &toolsStatus })
         addAndMakeVisible (*c);
@@ -551,7 +552,7 @@ void PracticePanel::refreshInfoLabel()
     stopWatchButton.setVisible (watcher.isActive());
     if (watcher.isActive())
     {
-        infoLabel.setColour (juce::Label::textColourId, juce::Colour (0xff6fa8ff));
+        infoLabel.setColour (juce::Label::textColourId, amp::amberHi);
         infoLabel.setText (TR ("Waiting for a tab… GP files downloaded in your browser will open automatically (", "等待下载谱子… 在浏览器里下载 GP 文件后会自动打开（") + watcher.getFolder().getFullPathName() + TR (")", "）"),
                            juce::dontSendNotification);
         return;
@@ -622,7 +623,7 @@ void PracticePanel::refreshLoopButtons()
 {
     const bool on = player.isLooping();
     for (auto* b : { &loopAButton, &loopBButton })
-        b->setColour (juce::TextButton::buttonColourId, on ? accent.darker (0.4f) : juce::Colour (0xff3a3a3a));
+        b->setColour (juce::TextButton::buttonColourId, on ? accent.darker (0.4f) : amp::control);
     loopClearButton.setEnabled (on);
 }
 
@@ -749,8 +750,7 @@ void PracticePanel::timerCallback()
 // -----------------------------------------------------------------------------
 void PracticePanel::paint (juce::Graphics& g)
 {
-    g.setColour (panelColour);
-    g.fillRoundedRectangle (controlsArea.toFloat(), 10.0f);
+    amp::drawPanel (g, controlsArea.toFloat());
 }
 
 void PracticePanel::resized()
@@ -1063,7 +1063,7 @@ void JudgeSummaryCard::show (const JudgeSession& s)
 void JudgeSummaryCard::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xf0202329));
+    g.setColour (juce::Colour (0xf0211c18));
     g.fillRoundedRectangle (r, 12.0f);
     g.setColour (juce::Colours::white.withAlpha (0.12f));
     g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
@@ -1144,7 +1144,7 @@ void PracticePanel::updateView()
     highway.setVisible (! scoreViewOn);
     viewButton.setButtonText (scoreViewOn ? TR ("Score", "五线谱") : TR ("Highway", "音游谱"));
     viewButton.setColour (juce::TextButton::buttonColourId,
-                          scoreViewOn ? accent.darker (0.35f) : juce::Colour (0xff3a3a3a));
+                          scoreViewOn ? accent.darker (0.35f) : amp::control);
     if (summary.isVisible())
         summary.toFront (false);
 }
@@ -1270,7 +1270,7 @@ TrackMixer::TrackMixer (const Song& song, std::vector<Strip>& s, std::function<v
 
 void TrackMixer::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff262626));
+    g.fillAll (amp::panel);
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     g.drawText (TR ("Track Mixer", "音轨混音"), 12, 8, 200, 22, juce::Justification::centredLeft);
@@ -1472,14 +1472,14 @@ namespace
             note.setText (TR ("Use with an A-B loop (or the whole song if no loop is set). With Playing Judgement on, each pass must reach the target accuracy; otherwise passes are just counted.",
                               "在 A-B 循环里用（没设循环就整首循环）。开着“弹奏判定”时，一遍的命中率达到要求才算过；没开判定就只数遍数。"), juce::dontSendNotification);
             note.setFont (juce::FontOptions (12.0f));
-            note.setColour (juce::Label::textColourId, juce::Colour (0xffaaaaaa));
+            note.setColour (juce::Label::textColourId, amp::muted);
             note.setJustificationType (juce::Justification::topLeft);
             note.setMinimumHorizontalScale (1.0f);
             addAndMakeVisible (note);
             setSize (400, 40 + 30 * sliders.size() + 50);
         }
 
-        void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff262626)); }
+        void paint (juce::Graphics& g) override { g.fillAll (amp::panel); }
         void resized() override
         {
             auto r = getLocalBounds().reduced (12, 8);
@@ -1527,7 +1527,7 @@ void PracticePanel::enableTrainer (bool on)
         if (player.isLooping())
             player.seek (player.getLoopA());
     }
-    trainerButton.setColour (juce::TextButton::buttonColourId, on ? accent.darker (0.3f) : juce::Colour (0xff3a3a3a));
+    trainerButton.setColour (juce::TextButton::buttonColourId, on ? accent.darker (0.3f) : amp::control);
     refreshToolsStatus();
 }
 
@@ -1564,12 +1564,12 @@ void PracticePanel::refreshToolsStatus()
         text = TR ("● Recording ", "● 录音中 ") + fmt (recorder.getRecordedSeconds()) + TR (" (click again to stop)", "（再点一下停止）");
         colour = juce::Colour (0xffff6b6b);
         recordButton.setButtonText (TR ("■ Stop Recording", "■ 停止录音"));
-        recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffb03a3a));
+        recordButton.setColour (juce::TextButton::buttonColourId, amp::redDeep);
     }
     else
     {
         recordButton.setButtonText (TR ("● Record", "● 录音"));
-        recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff3a3a3a));
+        recordButton.setColour (juce::TextButton::buttonColourId, amp::control);
         if (replaying)
             text = TR ("Playing ", "回放中 ") + fmt (recorder.getPlaybackSeconds()) + " / " + fmt (recorder.getPlaybackLength())
                    + TR (": the recording replaces the guitar input; switch tones as you listen", "：录音代替了吉他输入，可以边听边换音色");

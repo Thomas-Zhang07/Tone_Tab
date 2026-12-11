@@ -1,4 +1,5 @@
 #include "TabSearch.h"
+#include "AmpTheme.h"
 #include "Text.h"
 
 #if JUCE_WINDOWS
@@ -119,13 +120,13 @@ TabSearchBox::TabSearchBox (const juce::String& initialQuery, const juce::File& 
                       "会在浏览器里打开搜索结果。在网页上下载 .gp / .gp5 / .gpx 文件后，程序会自动把它放进“吉他谱”文件夹并打开（等待 20 分钟）。"),
                   juce::dontSendNotification);
     hint.setFont (juce::FontOptions (12.5f));
-    hint.setColour (juce::Label::textColourId, juce::Colour (0xffaaaaaa));
+    hint.setColour (juce::Label::textColourId, amp::muted);
     hint.setJustificationType (juce::Justification::topLeft);
     hint.setMinimumHorizontalScale (1.0f);     // 不压扁，换行显示
     addAndMakeVisible (hint);
 
     folderLabel.setFont (juce::FontOptions (12.0f));
-    folderLabel.setColour (juce::Label::textColourId, juce::Colour (0xff888888));
+    folderLabel.setColour (juce::Label::textColourId, amp::muted);
     folderLabel.setMinimumHorizontalScale (0.6f);
     addAndMakeVisible (folderLabel);
     folderButton.setButtonText (TR ("Change Folder…", "换文件夹…"));
@@ -157,7 +158,7 @@ void TabSearchBox::search (const Site& site)
 
 void TabSearchBox::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff262626));
+    g.fillAll (amp::panel);
 }
 
 void TabSearchBox::resized()

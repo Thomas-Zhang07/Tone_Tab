@@ -1,13 +1,14 @@
 #include "StatsView.h"
+#include "AmpTheme.h"
 #include "Text.h"
 
 namespace
 {
-    const juce::Colour panel   { 0xff222222 };
-    const juce::Colour muted   { 0xff9a9a9a };
-    const juce::Colour blue    { 0xff3d8ff0 };
-    const juce::Colour green   { 0xff4ccf6b };
-    const juce::Colour yellow  { 0xffffc94d };
+    const juce::Colour panel   = amp::panel;
+    const juce::Colour muted   = amp::muted;
+    const juce::Colour blue    = amp::amber;
+    const juce::Colour green   = amp::green;
+    const juce::Colour yellow  = amp::gold;
 
     juce::String duration (double seconds)
     {
@@ -35,7 +36,7 @@ namespace
 StatsView::StatsView (PracticeLog& l) : log (l)
 {
     list.setRowHeight (30);
-    list.setColour (juce::ListBox::backgroundColourId, panel);
+    list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     list.setOutlineThickness (0);
     addAndMakeVisible (list);
 
@@ -92,9 +93,8 @@ void StatsView::paint (juce::Graphics& g)
     if (seenChanges != log.changeCount())
         refresh();
 
-    g.setColour (panel);
     for (auto r : { dailyArea, listArea.withTop (listHeader.getY()), trendArea })
-        g.fillRoundedRectangle (r.toFloat(), 10.0f);
+        amp::drawPanel (g, r.toFloat());
 
     paintCards (g);
     paintDaily (g);
@@ -137,8 +137,7 @@ void StatsView::paintCards (juce::Graphics& g)
     {
         auto box = r.removeFromLeft (w);
         r.removeFromLeft (gap);
-        g.setColour (panel);
-        g.fillRoundedRectangle (box.toFloat(), 10.0f);
+        amp::drawPanel (g, box.toFloat());
         auto in = box.reduced (14, 10);
         g.setColour (muted);
         g.setFont (juce::FontOptions (13.0f));

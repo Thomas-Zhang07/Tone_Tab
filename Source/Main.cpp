@@ -4,6 +4,7 @@
 #include "MainComponent.h"
 #include "AppInfo.h"
 #include "Text.h"
+#include "ui/AmpTheme.h"
 
 #if defined(TONE_TESTS_EMBEDDED)
 int runOfflineTests (int argc, char* argv[]);
@@ -11,18 +12,15 @@ int runOfflineTests (int argc, char* argv[]);
 
 namespace
 {
-    class HostLookAndFeel : public juce::LookAndFeel_V4
+    class HostLookAndFeel : public AmpLookAndFeel
     {
     public:
-        HostLookAndFeel() : juce::LookAndFeel_V4 (juce::LookAndFeel_V4::getDarkColourScheme())
+        HostLookAndFeel()
         {
            #if JUCE_WINDOWS
             // 微软雅黑，保证中文显示正常
             setDefaultSansSerifTypefaceName ("Microsoft YaHei UI");
            #endif
-            setColour (juce::ResizableWindow::backgroundColourId, juce::Colour (0xff151515));
-            setColour (juce::Slider::thumbColourId, juce::Colour (0xff5dcaa5));
-            setColour (juce::Slider::trackColourId, juce::Colour (0xff1d9e75));
         }
     };
 }
@@ -86,10 +84,25 @@ public:
        #endif
 
         mainWindow = std::make_unique<MainWindow> (T (AppInfo::name) + TR ("  —  Made by: ", "  —  制作者：") + T (AppInfo::author));
+
+        // Design aid: Tone_Tab.exe --ui-snapshot <folder> saves a PNG of every
+        // view into a new time-stamped subfolder, then quits. It never
+        // overwrites or removes an existing file.
+        if (commandLine.contains ("--ui-snapshot"))
+        {
+            auto tokens = juce::StringArray::fromTokens (commandLine, true);
+            const int at = tokens.indexOf ("--ui-snapshot");
+            const auto dir = juce::File::getCurrentWorkingDirectory()
+                                 .getChildFile (tokens[at + 1].unquoted())
+                                 .getChildFile (juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"))
+                                 .getNonexistentSibling();
+            snapshotter = std::make_unique<Snapshotter> (*mainWindow, dir);
+        }
     }
 
     void shutdown() override
     {
+        snapshotter = nullptr;
         mainWindow = nullptr;
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
@@ -100,7 +113,7 @@ public:
     {
     public:
         explicit MainWindow (const juce::String& name)
-            : DocumentWindow (name, juce::Colour (0xff151515), DocumentWindow::allButtons)
+            : DocumentWindow (name, amp::tolex, DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
@@ -119,9 +132,53 @@ public:
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
     };
 
+    // Steps through the views, saving a snapshot of each one.
+    class Snapshotter : private juce::Timer
+    {
+    public:
+        Snapshotter (juce::DocumentWindow& w, juce::File folder) : window (w), dir (std::move (folder))
+        {
+            dir.createDirectory();
+            startTimer (1500);
+        }
+
+    private:
+        void timerCallback() override
+        {
+            static const char* const names[] = { "tone", "practice", "drums", "record", "stats", "loop" };
+            auto* main = dynamic_cast<MainComponent*> (window.getContentComponent());
+            if (main == nullptr)
+                return;
+
+            if (shown >= 0)
+            {
+                const auto image = main->createComponentSnapshot (main->getLocalBounds(), true, 1.0f);
+                const auto file = dir.getChildFile (juce::String (names[shown]) + ".png");
+                if (! file.exists())
+                    if (auto out = file.createOutputStream())
+                        juce::PNGImageFormat().writeImageToStream (image, *out);
+            }
+
+            if (++shown >= 6)
+            {
+                stopTimer();
+                juce::JUCEApplication::getInstance()->systemRequestedQuit();
+                return;
+            }
+
+            main->setView ((MainComponent::View) shown);
+            startTimer (700);
+        }
+
+        juce::DocumentWindow& window;
+        juce::File dir;
+        int shown = -1;
+    };
+
 private:
     HostLookAndFeel lookAndFeel;
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<Snapshotter> snapshotter;
 };
 
 START_JUCE_APPLICATION (LianqinApplication)

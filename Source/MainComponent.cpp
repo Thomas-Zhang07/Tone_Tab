@@ -2,14 +2,14 @@
 #include "Text.h"
 #include "AppInfo.h"
 #include "app/AppPaths.h"
+#include "ui/AmpTheme.h"
 
 namespace
 {
-    const juce::Colour bgColour    { 0xff151515 };
-    const juce::Colour panelColour { 0xff222222 };
-    const juce::Colour mutedText   { 0xff9a9a9a };
+    const juce::Colour panelColour = amp::panel;
+    const juce::Colour mutedText   = amp::muted;
 
-    void styleLabel (juce::Label& l, float size, juce::Colour c = juce::Colours::white)
+    void styleLabel (juce::Label& l, float size, juce::Colour c = amp::text)
     {
         l.setFont (juce::FontOptions (size));
         l.setColour (juce::Label::textColourId, c);
@@ -17,8 +17,11 @@ namespace
 
     void styleGainSlider (juce::Slider& s, double min, double max, double value)
     {
-        s.setSliderStyle (juce::Slider::LinearHorizontal);
-        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
+        // A proper amp knob: drag up/down (or round) to turn it.
+        s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        s.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+        s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 72, 20);
+        s.setMouseDragSensitivity (220);
         s.setRange (min, max, 0.5);
         s.setTextValueSuffix (" dB");
         s.setDoubleClickReturnValue (true, 0.0);
@@ -88,15 +91,15 @@ MainComponent::MainComponent()
 
     // ---- 顶栏 ---------------------------------------------------------------
     titleLabel.setText (T (AppInfo::name), juce::dontSendNotification);
-    styleLabel (titleLabel, 21.0f);
-    titleLabel.setFont (juce::FontOptions (21.0f, juce::Font::bold));
+    styleLabel (titleLabel, 24.0f, amp::gold);
+    titleLabel.setFont (amp::logoFont (24.0f));
     addAndMakeVisible (titleLabel);
     authorLabel.setText (TR ("Made by: ", "制作者：") + T (AppInfo::author), juce::dontSendNotification);
     styleLabel (authorLabel, 12.5f, mutedText);
     addAndMakeVisible (authorLabel);
     styleLabel (statusLabel, 14.0f, mutedText);
     addAndMakeVisible (statusLabel);
-    styleLabel (latencyLabel, 14.0f, juce::Colour (0xff5dcaa5));
+    styleLabel (latencyLabel, 14.0f, amp::green);
     latencyLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (latencyLabel);
     settingsButton.setButtonText (TR ("Audio Settings…", "音频设置…"));
@@ -123,7 +126,7 @@ MainComponent::MainComponent()
 
     // ---- 左栏：输入输出 -------------------------------------------------------
     channelLabel.setText (TR ("Guitar input", "吉他输入通道"), juce::dontSendNotification);
-    styleLabel (channelLabel, 14.0f, mutedText);
+    styleLabel (channelLabel, 13.0f, mutedText);
     addAndMakeVisible (channelLabel);
     channelBox.onChange = [this]
     {
@@ -137,14 +140,16 @@ MainComponent::MainComponent()
     addAndMakeVisible (channelBox);
 
     inputGainLabel.setText (TR ("Input gain", "输入增益"), juce::dontSendNotification);
-    styleLabel (inputGainLabel, 14.0f, mutedText);
+    styleLabel (inputGainLabel, 13.0f, amp::cream);
+    inputGainLabel.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (inputGainLabel);
     styleGainSlider (inputGainSlider, -24.0, 24.0, settings->getDoubleValue ("inputGainDb", 0.0));
     inputGainSlider.onValueChange = [this] { engine.setInputGainDb ((float) inputGainSlider.getValue()); };
     addAndMakeVisible (inputGainSlider);
 
     outputGainLabel.setText (TR ("Guitar level", "吉他音量"), juce::dontSendNotification);
-    styleLabel (outputGainLabel, 14.0f, mutedText);
+    styleLabel (outputGainLabel, 13.0f, amp::cream);
+    outputGainLabel.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (outputGainLabel);
     styleGainSlider (outputGainSlider, -60.0, 6.0, settings->getDoubleValue ("outputGainDb", -6.0));
     outputGainSlider.setDoubleClickReturnValue (true, -6.0);
@@ -156,7 +161,7 @@ MainComponent::MainComponent()
     monitorToggle.onClick = [this] { engine.setMonitoring (monitorToggle.getToggleState()); };
     addAndMakeVisible (monitorToggle);
 
-    styleLabel (hintLabel, 13.0f, juce::Colour (0xffef9f27));
+    styleLabel (hintLabel, 13.0f, amp::amber);
     hintLabel.setJustificationType (juce::Justification::topLeft);
     hintLabel.setMinimumHorizontalScale (1.0f);
     addAndMakeVisible (hintLabel);
@@ -164,6 +169,7 @@ MainComponent::MainComponent()
     addAndMakeVisible (inputMeter);
     addAndMakeVisible (outputMeter);
     addAndMakeVisible (tuner);
+    addAndMakeVisible (tubes);
 
     engine.setInputGainDb ((float) inputGainSlider.getValue());
     engine.setOutputGainDb ((float) outputGainSlider.getValue());
@@ -199,6 +205,7 @@ MainComponent::MainComponent()
 
     chainLabel.setText (TR ("Effect Chain", "效果器链"), juce::dontSendNotification);
     chainLabel.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+    chainLabel.setColour (juce::Label::textColourId, amp::cream);
     addAndMakeVisible (chainLabel);
 
     presetBar = std::make_unique<PresetBar> (chain, *settings);
@@ -247,7 +254,7 @@ MainComponent::MainComponent()
     {
         b->setClickingTogglesState (true);
         b->setRadioGroupId (1001);
-        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2f6fdb));
+        b->setColour (juce::TextButton::buttonOnColourId, amp::amber);
         addAndMakeVisible (*b);
     }
     toneViewButton.setConnectedEdges (juce::Button::ConnectedOnRight);
@@ -531,7 +538,7 @@ void MainComponent::setView (View v)
     const bool showRail = v == View::tone || v == View::practice;
     for (auto* c : std::initializer_list<juce::Component*> { &channelLabel, &channelBox, &inputGainLabel,
                                                               &inputGainSlider, &outputGainLabel, &outputGainSlider,
-                                                              &monitorToggle, &hintLabel, &inputMeter, &outputMeter, &tuner })
+                                                              &monitorToggle, &hintLabel, &inputMeter, &outputMeter, &tuner, &tubes })
         c->setVisible (showRail);
     if (v == View::stats)
         statsView->refresh();
@@ -608,6 +615,11 @@ void MainComponent::refreshInputChannelList()
 void MainComponent::refreshStatus()
 {
     auto* device = deviceManager.getCurrentAudioDevice();
+    if (deviceRunning != (device != nullptr))
+    {
+        deviceRunning = device != nullptr;
+        repaint (headerPlate);
+    }
     if (device == nullptr)
     {
         statusLabel.setText (TR ("No audio device open. Click “Audio Settings…” in the top right to choose one.", "没有打开声卡，点右上角的“音频设置…”选择设备"), juce::dontSendNotification);
@@ -629,7 +641,7 @@ void MainComponent::refreshStatus()
     latencyLabel.setText (TR ("Round-trip latency ", "往返延迟 ") + juce::String (latencyMs, 1) + " ms", juce::dontSendNotification);
     if (practicePanel != nullptr)
         practicePanel->setDeviceLatencyMs ((float) latencyMs);
-    latencyLabel.setColour (juce::Label::textColourId, latencyMs <= 12.0 ? juce::Colour (0xff5dcaa5) : juce::Colour (0xffef9f27));
+    latencyLabel.setColour (juce::Label::textColourId, latencyMs <= 12.0 ? amp::green : amp::amber);
 
     juce::String hint;
     if (device->getTypeName() != "ASIO")
@@ -647,7 +659,10 @@ void MainComponent::refreshStatus()
 void MainComponent::timerCallback()
 {
     inputMeter.push (engine.takeInputPeak(), engine.takeInputClipped());
-    outputMeter.push (engine.takeOutputPeak(), engine.takeOutputClipped());
+    const float outputPeak = engine.takeOutputPeak();
+    outputMeter.push (outputPeak, engine.takeOutputClipped());
+    if (tubes.isShowing())
+        tubes.push (outputPeak, deviceRunning);
 
     const double sr = engine.copyRecentDrySamples (tunerBuffer.data(), (int) tunerBuffer.size());
     if (sr > 0.0)
@@ -704,29 +719,43 @@ void MainComponent::timerCallback()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (bgColour);
-    g.setColour (panelColour);
+    amp::fillTolex (g, getLocalBounds());
+
+    // The control panel across the top, with the badge and the pilot lamp.
+    amp::drawFaceplate (g, headerPlate.toFloat());
+    amp::drawScrew (g, { 7.0f, 8.0f }, 3.0f);
+    amp::drawScrew (g, { (float) getWidth() - 7.0f, 8.0f }, 3.0f);
+    amp::drawScrew (g, { 7.0f, (float) headerPlate.getBottom() - 11.0f }, 3.0f);
+    amp::drawScrew (g, { (float) getWidth() - 7.0f, (float) headerPlate.getBottom() - 11.0f }, 3.0f);
+    amp::drawJewel (g, pilotLamp.toFloat(), amp::red, deviceRunning);
+
     if (view == View::tone || view == View::practice)
-        g.fillRoundedRectangle (leftPanel.toFloat(), 10.0f);
+        amp::drawPanel (g, leftPanel.toFloat());
     if (view == View::tone)
-        g.fillRoundedRectangle (fxPanel.toFloat(), 10.0f);
+    {
+        amp::drawPanel (g, fxPanel.toFloat());
+        amp::drawGrille (g, boardArea.toFloat());
+    }
     else if (view == View::drums)
-        g.fillRoundedRectangle (practiceArea.toFloat(), 10.0f);
+        amp::drawPanel (g, practiceArea.toFloat());
 }
 
 void MainComponent::resized()
 {
-    auto area = getLocalBounds().reduced (16);
+    auto area = getLocalBounds();
 
-    // 顶栏
-    auto header = area.removeFromTop (34);
+    // Control panel
+    headerPlate = area.removeFromTop (60);
+    auto header = headerPlate.reduced (18, 0).withTrimmedTop (11).withHeight (34);
     settingsButton.setBounds (header.removeFromRight (106).reduced (0, 1));
     header.removeFromRight (6);
-    languageBox.setBounds (header.removeFromRight (58).reduced (0, 3));
+    languageBox.setBounds (header.removeFromRight (62).reduced (0, 3));
     header.removeFromRight (10);
     latencyLabel.setBounds (header.removeFromRight (148));
-    titleLabel.setBounds (header.removeFromLeft (120));
-    authorLabel.setBounds (header.removeFromLeft (124));
+    pilotLamp = header.removeFromLeft (20).withSizeKeepingCentre (16, 16);
+    header.removeFromLeft (4);
+    titleLabel.setBounds (header.removeFromLeft (118));
+    authorLabel.setBounds (header.removeFromLeft (110));
     toneViewButton.setBounds (header.removeFromLeft (68).reduced (0, 1));
     practiceViewButton.setBounds (header.removeFromLeft (82).reduced (0, 1));
     drumsViewButton.setBounds (header.removeFromLeft (70).reduced (0, 1));
@@ -735,7 +764,9 @@ void MainComponent::resized()
     loopViewButton.setBounds (header.removeFromLeft (64).reduced (0, 1));
     header.removeFromLeft (10);
     statusLabel.setBounds (header);
+
     area.removeFromTop (12);
+    area = area.reduced (16, 0).withTrimmedBottom (16);
 
     // Left input rail: tone and practice only.
     leftPanel = {};
@@ -744,25 +775,33 @@ void MainComponent::resized()
         leftPanel = area.removeFromLeft (310);
         area.removeFromLeft (14);
         auto p = leftPanel.reduced (16);
-        auto rowWithLabel = [&p] (juce::Label& l, juce::Component& c)
-        {
-            l.setBounds (p.removeFromTop (20));
-            c.setBounds (p.removeFromTop (30));
-            p.removeFromTop (10);
-        };
-        rowWithLabel (channelLabel, channelBox);
-        rowWithLabel (inputGainLabel, inputGainSlider);
-        rowWithLabel (outputGainLabel, outputGainSlider);
-        monitorToggle.setBounds (p.removeFromTop (26));
-        p.removeFromTop (8);
-        hintLabel.setBounds (p.removeFromBottom (40));
-        p.removeFromBottom (8);
 
-        auto meters = p.removeFromRight (100);
-        inputMeter.setBounds (meters.removeFromLeft (44));
-        meters.removeFromLeft (12);
-        outputMeter.setBounds (meters.removeFromLeft (44));
-        p.removeFromRight (12);
+        channelLabel.setBounds (p.removeFromTop (20));
+        channelBox.setBounds (p.removeFromTop (30));
+        p.removeFromTop (10);
+
+        // Two amp knobs side by side.
+        auto knobs = p.removeFromTop (128);
+        auto leftKnob = knobs.removeFromLeft (knobs.getWidth() / 2);
+        inputGainLabel.setBounds (leftKnob.removeFromTop (18));
+        inputGainSlider.setBounds (leftKnob);
+        outputGainLabel.setBounds (knobs.removeFromTop (18));
+        outputGainSlider.setBounds (knobs);
+        p.removeFromTop (6);
+
+        monitorToggle.setBounds (p.removeFromTop (26));
+        p.removeFromTop (6);
+        hintLabel.setBounds (p.removeFromBottom (36));
+        p.removeFromBottom (4);
+
+        tubes.setBounds (p.removeFromTop (66));
+        p.removeFromTop (10);
+
+        auto meters = p.removeFromTop (juce::jlimit (70, 96, p.getHeight() / 3));
+        inputMeter.setBounds (meters.removeFromLeft ((meters.getWidth() - 10) / 2));
+        meters.removeFromLeft (10);
+        outputMeter.setBounds (meters);
+        p.removeFromTop (10);
         tuner.setBounds (p);
     }
 
@@ -780,8 +819,9 @@ void MainComponent::resized()
         auto top = p.removeFromTop (32);
         chainLabel.setBounds (top.removeFromLeft (100));
         presetBar->setBounds (top);
-        p.removeFromTop (10);
-        pedalBoard->setBounds (p);
+        p.removeFromTop (12);
+        boardArea = p;
+        pedalBoard->setBounds (p.reduced (12, 6));
     }
 
     if (pedalOverlay != nullptr)

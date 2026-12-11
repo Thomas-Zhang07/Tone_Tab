@@ -1,4 +1,5 @@
 #include "NamBrowser.h"
+#include "AmpTheme.h"
 #include "Text.h"
 #include "app/AppPaths.h"
 #include <algorithm>
@@ -14,7 +15,7 @@ namespace
         {
             addAndMakeVisible (search);
             search.setTextToShowWhenEmpty (TR ("Search name, amp, author...", "搜索名称、音箱、作者…"),
-                                           juce::Colour (0xff777777));
+                                           amp::muted);
             search.onTextChange = [this] { rebuild(); };
 
             addAndMakeVisible (filter);
@@ -32,7 +33,7 @@ namespace
             list.setModel (this);
             list.setRowHeight (30);
             list.setMultipleSelectionEnabled (false);
-            list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff1d1d1d));
+            list.setColour (juce::ListBox::backgroundColourId, amp::inset);
 
             loadButton.setButtonText (TR ("Load Model", "加载模型"));
             loadButton.setEnabled (false);
@@ -48,7 +49,7 @@ namespace
             addAndMakeVisible (cancelButton);
 
             status.setFont (juce::FontOptions (12.0f));
-            status.setColour (juce::Label::textColourId, juce::Colour (0xff9a9a9a));
+            status.setColour (juce::Label::textColourId, amp::muted);
             addAndMakeVisible (status);
 
             loadModels();
@@ -65,16 +66,16 @@ namespace
 
             const auto& m = models[(size_t) filtered[(size_t) row]];
             if (selected)
-                g.fillAll (juce::Colour (0xff2d5c4a));
+                g.fillAll (amp::selection);
             else if ((row & 1) != 0)
-                g.fillAll (juce::Colour (0xff222222));
+                g.fillAll (juce::Colour (0xff1a1613));
 
             auto r = juce::Rectangle<int> (0, 0, width, height).reduced (8, 0);
             g.setColour (juce::Colours::white);
             g.setFont (juce::FontOptions (14.0f));
             g.drawText (m.name, r.removeFromLeft (width - 250), juce::Justification::centredLeft, true);
 
-            g.setColour (juce::Colour (0xff9a9a9a));
+            g.setColour (amp::muted);
             g.setFont (juce::FontOptions (12.0f));
             g.drawText (m.collection + (m.tags.isNotEmpty() ? "  ·  " + m.tags : juce::String()),
                         r, juce::Justification::centredRight, true);
@@ -89,7 +90,7 @@ namespace
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (juce::Colour (0xff151515));
+            g.fillAll (amp::tolex);
         }
 
         void resized() override
@@ -237,7 +238,7 @@ void NamBrowser::show (juce::Component* parent, std::function<void (juce::File)>
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (new NamBrowserComponent (std::move (onPick)));
     options.dialogTitle = TR ("NAM Model Browser", "NAM 模型浏览器");
-    options.dialogBackgroundColour = juce::Colour (0xff151515);
+    options.dialogBackgroundColour = amp::tolex;
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true;
     options.resizable = true;

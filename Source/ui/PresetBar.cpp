@@ -1,4 +1,5 @@
 #include "PresetBar.h"
+#include "AmpTheme.h"
 #include "NamBrowser.h"
 #include "Text.h"
 #include "app/AppPaths.h"
@@ -60,7 +61,7 @@ PresetBar::PresetBar (EffectChain& c, juce::PropertiesFile& s) : chain (c), sett
 {
     label.setText (TR ("Tone Preset", "音色预设"), juce::dontSendNotification);
     label.setFont (juce::FontOptions (14.0f));
-    label.setColour (juce::Label::textColourId, juce::Colour (0xff9a9a9a));
+    label.setColour (juce::Label::textColourId, amp::muted);
     addAndMakeVisible (label);
 
     presetBox.setTextWhenNothingSelected (TR ("(unsaved tone)", "（未保存的音色）"));

@@ -6,12 +6,13 @@
 #include "ui/PresetBar.h"
 #include "ui/PedalBoard.h"
 #include "ui/PedalEditor.h"
+#include "ui/AmpTheme.h"
 
 class ToneTabPluginEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit ToneTabPluginEditor (ToneTabPluginProcessor& processor);
-    ~ToneTabPluginEditor() override = default;
+    ~ToneTabPluginEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -20,6 +21,7 @@ private:
     void showOverlay (EffectSlotPtr slot);
     void closeOverlay();
 
+    AmpLookAndFeel ampLook;   // declared first: outlives every child that uses it
     ToneTabPluginProcessor& proc;
     juce::Label title, note;
     PresetBar presetBar;

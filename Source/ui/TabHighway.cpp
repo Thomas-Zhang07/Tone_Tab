@@ -1,4 +1,5 @@
 #include "TabHighway.h"
+#include "AmpTheme.h"
 #include "Text.h"
 #include <algorithm>
 
@@ -32,7 +33,7 @@ namespace
         return juce::String (semis / 2.0f, 1) + TR (" whole steps", "音");
     }
 
-    const juce::Colour bg       { 0xff121417 };
+    const juce::Colour bg       { 0xff12100e };
 
     juce::Colour verdictColour (Verdict v)
     {
@@ -55,7 +56,7 @@ namespace
     }
 
     double nowSeconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
-    const juce::Colour laneLine { 0xff2a2f36 };
+    const juce::Colour laneLine { 0xff322a23 };
 }
 
 TabHighway::TabHighway (TabPlayer& p) : player (p)
@@ -212,7 +213,7 @@ void TabHighway::paintLanes (juce::Graphics& g, double nowSec, double nowBeat)
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             const int w = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), bar.section) + 16;
             const auto chip = juce::Rectangle<float> (x + 4.0f, (float) laneArea.getY() + 2.0f, (float) w, 20.0f);
-            g.setColour (juce::Colour (0xff2f6fdb).withAlpha (0.85f));
+            g.setColour (amp::amberDeep.withAlpha (0.85f));
             g.fillRoundedRectangle (chip, 6.0f);
             g.setColour (juce::Colours::white);
             g.drawText (bar.section, chip, juce::Justification::centred);
@@ -436,7 +437,7 @@ void TabHighway::paintLanes (juce::Graphics& g, double nowSec, double nowBeat)
 void TabHighway::paintTimeline (juce::Graphics& g, double nowBeat)
 {
     const auto r = timelineArea.toFloat();
-    g.setColour (juce::Colour (0xff23272e));
+    g.setColour (juce::Colour (0xff241f1b));
     g.fillRoundedRectangle (r, 6.0f);
 
     const double len = juce::jmax (1.0, song->lengthBeats);
@@ -639,7 +640,7 @@ void TabHighway::paintJudgeHud (juce::Graphics& g, double nowBeat)
         if (it != ev.end() && it->beat - nowBeat < 0.02)
         {
             const float pulse = 0.5f + 0.5f * (float) std::sin (nowSeconds() * 6.0);
-            g.setColour (juce::Colour (0xff6fa8ff).withAlpha (0.25f + 0.35f * pulse));
+            g.setColour (amp::amberHi.withAlpha (0.25f + 0.35f * pulse));
             g.fillRect (hitX - 4.0f, (float) laneArea.getY() + 24.0f, 8.0f, (float) laneArea.getHeight() - 30.0f);
 
             juce::StringArray names;
@@ -649,7 +650,7 @@ void TabHighway::paintJudgeHud (juce::Graphics& g, double nowBeat)
                 names.add (juce::String (n.string + 1) + TR (" string, fret ", " 弦 ") + (n.dead ? juce::String::fromUTF8 ("\xc3\x97") : juce::String (n.fret) + TR ("", " 品")));
             }
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-            g.setColour (juce::Colour (0xff9cc4ff));
+            g.setColour (amp::amberHi);
             g.drawText (TR ("Waiting for: ", "等你弹：") + names.joinIntoString ("  "), juce::Rectangle<float> (hitX + 16.0f, (float) laneArea.getBottom() - 22.0f, 420.0f, 18.0f),
                         juce::Justification::centredLeft);
         }

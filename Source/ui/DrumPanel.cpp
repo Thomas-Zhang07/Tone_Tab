@@ -1,12 +1,13 @@
 #include "DrumPanel.h"
+#include "AmpTheme.h"
 #include "Text.h"
 #include <cmath>
 
 namespace
 {
-    const juce::Colour muted { 0xff9a9a9a };
-    const juce::Colour accent { 0xff5dcaa5 };
-    const juce::Colour panel { 0xff1b1b1b };
+    const juce::Colour muted = amp::muted;
+    const juce::Colour accent = amp::amber;
+    const juce::Colour panel = amp::inset;
 
     void caption (juce::Label& l, const juce::String& text, float size = 14.0f,
                   juce::Colour colour = muted, bool bold = false)
@@ -21,7 +22,7 @@ DrumPanel::DrumPanel (DrumMachine& d, juce::PropertiesFile& s) : drums (d), sett
 {
     const auto& styles = getDrumStyles();
 
-    caption (title, TR ("Drum Machine", "鼓机"), 21.0f, juce::Colours::white, true);
+    caption (title, TR ("Drum Machine", "鼓机"), 21.0f, amp::cream, true);
     addAndMakeVisible (title);
 
     caption (status, {}, 13.0f, accent);
@@ -43,9 +44,9 @@ DrumPanel::DrumPanel (DrumMachine& d, juce::PropertiesFile& s) : drums (d), sett
     addAndMakeVisible (metronomeToggle);
 
     // ---- Style grid -----------------------------------------------------------
-    caption (styleHeader, TR ("Style", "风格"), 15.0f, juce::Colours::white, true);
+    caption (styleHeader, TR ("Style", "风格"), 15.0f, amp::cream, true);
     addAndMakeVisible (styleHeader);
-    caption (patternHeader, TR ("Pattern", "节奏型"), 15.0f, juce::Colours::white, true);
+    caption (patternHeader, TR ("Pattern", "节奏型"), 15.0f, amp::cream, true);
     addAndMakeVisible (patternHeader);
     caption (rockPopLabel, TR ("Rock / Pop", "摇滚 / 流行"));
     caption (grooveLabel, TR ("Groove", "律动"));
@@ -80,7 +81,7 @@ DrumPanel::DrumPanel (DrumMachine& d, juce::PropertiesFile& s) : drums (d), sett
     {
         b->setClickingTogglesState (true);
         b->setRadioGroupId (101);
-        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff1d9e75));
+        b->setColour (juce::TextButton::buttonOnColourId, amp::amber);
         addAndMakeVisible (*b);
     }
     verseButton.setButtonText (TR ("Verse", "主歌"));
@@ -137,7 +138,7 @@ DrumPanel::DrumPanel (DrumMachine& d, juce::PropertiesFile& s) : drums (d), sett
     addAndMakeVisible (clearPartButton);
 
     // ---- Feel and level -------------------------------------------------------
-    caption (feelHeader, TR ("Feel & Level", "手感与音量"), 15.0f, juce::Colours::white, true);
+    caption (feelHeader, TR ("Feel & Level", "手感与音量"), 15.0f, amp::cream, true);
     addAndMakeVisible (feelHeader);
 
     caption (bpmLabel, TR ("Tempo", "速度"));
@@ -188,7 +189,7 @@ DrumPanel::DrumPanel (DrumMachine& d, juce::PropertiesFile& s) : drums (d), sett
     addAndMakeVisible (volumeSlider);
 
     // ---- Per-piece mixer ------------------------------------------------------
-    caption (mixerHeader, TR ("Mixer", "鼓件音量"), 15.0f, juce::Colours::white, true);
+    caption (mixerHeader, TR ("Mixer", "鼓件音量"), 15.0f, amp::cream, true);
     addAndMakeVisible (mixerHeader);
 
     const char* mixNames[] = { "Kick", "Snare", "Hats", "Toms", "Cymbals" };
@@ -360,7 +361,6 @@ void DrumPanel::resized()
 
 void DrumPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff151515));
     paintPattern (g, patternArea);
 }
 
@@ -420,8 +420,8 @@ void DrumPanel::paintPattern (juce::Graphics& g, juce::Rectangle<int> area)
             const float x = (float) area.getX() + labelW + step * cellW;
             auto cell = juce::Rectangle<float> (x, y, cellW - 1.0f, rowH - 1.0f).reduced (1.0f);
 
-            g.setColour ((step / st.stepsPerBeat) % 2 == 0 ? juce::Colour (0xff202020)
-                                                           : juce::Colour (0xff242424));
+            g.setColour ((step / st.stepsPerBeat) % 2 == 0 ? juce::Colour (0xff1c1815)
+                                                           : juce::Colour (0xff231e1a));
             g.fillRect (cell);
 
             const float v = p.velocity[(size_t) rows[row]][(size_t) step];
@@ -756,7 +756,7 @@ void DrumPanel::updatePlayButton()
     const bool p = drums.isPlaying();
     playButton.setButtonText (p ? TR ("Stop", "停止") : TR ("Start", "开始"));
     playButton.setColour (juce::TextButton::buttonColourId,
-                          p ? juce::Colour (0xffa32d2d) : juce::Colour (0xff1d9e75));
+                          p ? amp::redDeep : amp::amber);
 }
 
 void DrumPanel::updateStyleButtons()

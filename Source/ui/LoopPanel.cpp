@@ -1,19 +1,20 @@
 #include "LoopPanel.h"
+#include "AmpTheme.h"
 #include "looper/LoopStore.h"
 #include "Text.h"
 #include <cmath>
 
 namespace
 {
-    const juce::Colour bg        { 0xff151515 };
-    const juce::Colour panel     { 0xff1b1b1b };
-    const juce::Colour panelLine { 0xff2a2a2a };
-    const juce::Colour muted     { 0xff9a9a9a };
-    const juce::Colour accent    { 0xff5dcaa5 };
-    const juce::Colour green     { 0xff1d9e75 };
-    const juce::Colour red       { 0xffc0392b };
-    const juce::Colour blue      { 0xff2f6fdb };
-    const juce::Colour amber     { 0xffc9851a };
+    const juce::Colour bg        = amp::tolex;
+    const juce::Colour panel     = amp::panel;
+    const juce::Colour panelLine = amp::line;
+    const juce::Colour muted     = amp::muted;
+    const juce::Colour accent    = amp::amber;
+    const juce::Colour green     = amp::amberDeep;
+    const juce::Colour red       = amp::red;
+    const juce::Colour blue      = amp::gold;
+    const juce::Colour amber     = amp::amberHi;
 
     void styleLabel (juce::Label& l, float size, juce::Colour c)
     {
@@ -74,13 +75,13 @@ public:
         list.setModel (this);
         list.setRowHeight (44);
         list.setMultipleSelectionEnabled (false);
-        list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff101010));
+        list.setColour (juce::ListBox::backgroundColourId, amp::inset);
         list.setColour (juce::ListBox::outlineColourId, panelLine);
         list.setOutlineThickness (1);
         addAndMakeVisible (list);
 
         refreshButton.setButtonText (TR ("Refresh", "刷新"));
-        refreshButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
+        refreshButton.setColour (juce::TextButton::buttonColourId, amp::control);
         noKeyboardFocus (refreshButton);
         refreshButton.onClick = [this] { refresh(); };
         addAndMakeVisible (refreshButton);
@@ -93,7 +94,7 @@ public:
         addAndMakeVisible (loadButton);
 
         closeButton.setButtonText (TR ("Close", "关闭"));
-        closeButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
+        closeButton.setColour (juce::TextButton::buttonColourId, amp::control);
         noKeyboardFocus (closeButton);
         closeButton.onClick = [this] { if (onClose) onClose(); };
         addAndMakeVisible (closeButton);
@@ -128,13 +129,8 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (bg);
-
-        auto r = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (panel);
-        g.fillRoundedRectangle (r, 12.0f);
-        g.setColour (panelLine);
-        g.drawRoundedRectangle (r, 12.0f, 1.0f);
+        amp::fillTolex (g, getLocalBounds());
+        amp::drawPanel (g, getLocalBounds().toFloat().reduced (0.5f), 12.0f);
     }
 
     void paintOverChildren (juce::Graphics& g) override
@@ -193,9 +189,9 @@ public:
         const auto& info = loops[(size_t) row];
 
         if (selected)
-            g.fillAll (juce::Colour (0xff2d5c4a));
+            g.fillAll (amp::selection);
         else
-            g.fillAll ((row & 1) != 0 ? juce::Colour (0xff161616) : juce::Colour (0xff111111));
+            g.fillAll ((row & 1) != 0 ? juce::Colour (0xff181512) : juce::Colour (0xff12100e));
 
         auto r = juce::Rectangle<int> (0, 0, width, height).reduced (9, 4);
         auto top = r.removeFromTop (18);
@@ -222,7 +218,7 @@ public:
         g.drawText (meta, top, juce::Justification::centredRight, true);
 
         auto notes = info.notes.replaceCharacter ('\n', ' ').replaceCharacter ('\r', ' ').trim();
-        g.setColour (info.notes.isEmpty() ? juce::Colour (0xff5c5c5c) : muted.withAlpha (0.9f));
+        g.setColour (info.notes.isEmpty() ? amp::muted.withAlpha (0.6f) : muted.withAlpha (0.9f));
         g.setFont (juce::FontOptions (11.5f));
         g.drawFittedText (notes.isEmpty() ? TR ("No notes", "没有备注") : notes,
                           r, juce::Justification::centredLeft, 1);
@@ -438,7 +434,7 @@ LoopPanel::LoopPanel (Looper& l, DrumMachine& d, juce::PropertiesFile& s)
     notesEditor.setReturnKeyStartsNewLine (true);
     notesEditor.setScrollbarsShown (true);
     notesEditor.setFont (juce::FontOptions (13.0f));
-    notesEditor.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff101010));
+    notesEditor.setColour (juce::TextEditor::backgroundColourId, amp::inset);
     notesEditor.setColour (juce::TextEditor::textColourId, juce::Colours::white.withAlpha (0.85f));
     notesEditor.setColour (juce::TextEditor::outlineColourId, panelLine);
     notesEditor.setColour (juce::TextEditor::focusedOutlineColourId, accent);
@@ -767,17 +763,16 @@ juce::Colour LoopPanel::stateColour (Looper::State s)
         case Looper::State::extending:      return blue;
         case Looper::State::stopped:        return muted;
         case Looper::State::empty:
-        default:                            return juce::Colour (0xff6f6f6f);
+        default:                            return amp::muted;
     }
 }
 
 void LoopPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (bg);
+    amp::fillTolex (g, getLocalBounds());
 
-    g.setColour (panel);
-    g.fillRoundedRectangle (timelineArea.toFloat().expanded (8.0f), 12.0f);
-    g.fillRoundedRectangle (controlsArea.toFloat().expanded (8.0f), 12.0f);
+    amp::drawPanel (g, timelineArea.toFloat().expanded (5.0f), 12.0f);
+    amp::drawPanel (g, controlsArea.toFloat().expanded (5.0f), 12.0f);
 
     g.setColour (panelLine);
     g.drawLine ((float) hintArea.getX(), (float) hintArea.getY() - 2.0f,
@@ -856,9 +851,8 @@ void LoopPanel::paintTimeline (juce::Graphics& g, juce::Rectangle<int> area)
     laneX = loopFull.getX();
     laneW = juce::jmax (1, loopFull.getWidth());
 
-    g.setColour (juce::Colour (0xff0f0f0f));
-    g.fillRoundedRectangle (loopFull.toFloat(), 6.0f);
-    g.fillRoundedRectangle (liveFull.toFloat(), 6.0f);
+    amp::drawInset (g, loopFull.toFloat(), 6.0f);
+    amp::drawInset (g, liveFull.toFloat(), 6.0f);
 
     g.setColour (muted);
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
@@ -878,7 +872,7 @@ void LoopPanel::paintTimeline (juce::Graphics& g, juce::Rectangle<int> area)
             break;
 
         const float x = secondsToX (t);
-        g.setColour (juce::Colour (0xff383838));
+        g.setColour (amp::line);
         g.drawLine (x, (float) rulerArea.getBottom() - 7.0f, x,
                     (float) loopFull.getBottom(), 1.0f);
 
@@ -896,7 +890,7 @@ void LoopPanel::paintTimeline (juce::Graphics& g, juce::Rectangle<int> area)
                 const float bx = secondsToX (t + (double) beat * beatSecs);
                 if (bx > (float) loopFull.getRight())
                     break;
-                g.setColour (juce::Colour (0xff262626));
+                g.setColour (juce::Colour (0xff241f1b));
                 g.drawLine (bx, (float) loopFull.getY() + 4.0f, bx,
                             (float) loopFull.getBottom() - 4.0f, 1.0f);
             }
@@ -938,7 +932,7 @@ void LoopPanel::paintTimeline (juce::Graphics& g, juce::Rectangle<int> area)
     }
     else
     {
-        g.setColour (juce::Colour (0xff333333));
+        g.setColour (amp::line);
         g.drawLine ((float) laneX + 4.0f, (float) midY,
                     (float) loopFull.getRight() - 4.0f, (float) midY, 1.0f);
 
@@ -1060,7 +1054,7 @@ void LoopPanel::paintTimeline (juce::Graphics& g, juce::Rectangle<int> area)
     }
     else
     {
-        g.setColour (juce::Colour (0xff333333));
+        g.setColour (amp::line);
         g.drawLine ((float) liveX + 4.0f, (float) liveMidY,
                     (float) liveFull.getRight() - 4.0f, (float) liveMidY, 1.0f);
     }
@@ -1085,7 +1079,7 @@ void LoopPanel::paintCountIn (juce::Graphics& g, juce::Rectangle<int> area)
     const int pillW = juce::jmin (380, juce::jmax (260, area.getWidth() / 2));
     auto pill = juce::Rectangle<int> (pillW, 118).withCentre (area.getCentre());
 
-    g.setColour (juce::Colour (0xf0181818));
+    g.setColour (juce::Colour (0xf0191512));
     g.fillRoundedRectangle (pill.toFloat(), 16.0f);
     g.setColour (amber.withAlpha (0.85f));
     g.drawRoundedRectangle (pill.toFloat(), 16.0f, 1.5f);
@@ -1112,7 +1106,7 @@ void LoopPanel::paintCountIn (juce::Graphics& g, juce::Rectangle<int> area)
     const float y = (float) inner.getCentreY() + 1.0f;
     for (int i = 0; i < dots; ++i)
     {
-        g.setColour (i < filled ? amber : juce::Colour (0xff3a3a3a));
+        g.setColour (i < filled ? amber : amp::line);
         g.fillEllipse (x - 3.0f, y - 3.0f, 6.0f, 6.0f);
         x += gap;
     }
@@ -1332,14 +1326,14 @@ void LoopPanel::updateControls()
     lengthBox.setEnabled (canChangeLength);
     quantiseBox.setEnabled (canChangeLength);
 
-    stopButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
-    clearButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
-    undoButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
-    trimButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
-    extendButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
-    saveButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2d5c4a));
-    savedLoopsButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
-    openFolderButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303030));
+    stopButton.setColour (juce::TextButton::buttonColourId, amp::control);
+    clearButton.setColour (juce::TextButton::buttonColourId, amp::control);
+    undoButton.setColour (juce::TextButton::buttonColourId, amp::control);
+    trimButton.setColour (juce::TextButton::buttonColourId, amp::control);
+    extendButton.setColour (juce::TextButton::buttonColourId, amp::control);
+    saveButton.setColour (juce::TextButton::buttonColourId, amp::selection);
+    savedLoopsButton.setColour (juce::TextButton::buttonColourId, amp::control);
+    openFolderButton.setColour (juce::TextButton::buttonColourId, amp::control);
 }
 
 // ---- actions -----------------------------------------------------------------

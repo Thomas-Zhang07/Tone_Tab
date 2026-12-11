@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "Text.h"
 #include "AppInfo.h"
+#include "ui/AmpTheme.h"
 
 ToneTabPluginEditor::ToneTabPluginEditor (ToneTabPluginProcessor& processor)
     : AudioProcessorEditor (&processor),
@@ -8,17 +9,19 @@ ToneTabPluginEditor::ToneTabPluginEditor (ToneTabPluginProcessor& processor)
       presetBar (processor.getChain(), processor.getSettings()),
       board (processor.getChain(), [] {})
 {
+    setLookAndFeel (&ampLook);
     setSize (1060, 620);
 
     title.setText (T (AppInfo::name) + "  " + TR ("Tone", "音色"), juce::dontSendNotification);
-    title.setFont (juce::FontOptions (21.0f, juce::Font::bold));
+    title.setFont (amp::logoFont (23.0f));
+    title.setColour (juce::Label::textColourId, amp::gold);
     addAndMakeVisible (title);
 
     note.setText (TR ("Practice, tabs, drums and recording are in the standalone app.",
                       "练习谱面、鼓机和录音在独立程序里。"),
                   juce::dontSendNotification);
     note.setFont (juce::FontOptions (13.0f));
-    note.setColour (juce::Label::textColourId, juce::Colour (0xff9a9a9a));
+    note.setColour (juce::Label::textColourId, amp::muted);
     addAndMakeVisible (note);
 
     addAndMakeVisible (presetBar);
@@ -32,9 +35,15 @@ ToneTabPluginEditor::ToneTabPluginEditor (ToneTabPluginProcessor& processor)
     };
 }
 
+ToneTabPluginEditor::~ToneTabPluginEditor()
+{
+    overlay.reset();
+    setLookAndFeel (nullptr);
+}
+
 void ToneTabPluginEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff151515));
+    amp::fillTolex (g, getLocalBounds());
 }
 
 void ToneTabPluginEditor::resized()

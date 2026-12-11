@@ -1,4 +1,5 @@
 #include "ScoreView.h"
+#include "AmpTheme.h"
 #include "Text.h"
 #include <algorithm>
 #include <array>
@@ -6,15 +7,15 @@
 
 namespace
 {
-    const juce::Colour bg          { 0xff121417 };
-    const juce::Colour paper       { 0xff181b21 };
-    const juce::Colour ink         { 0xffe7e9ee };
-    const juce::Colour dimInk      { 0xff9aa0a6 };
-    const juce::Colour faintInk    { 0x557e8590 };
-    const juce::Colour accent      { 0xff37b24d };
-    const juce::Colour blue        { 0xff5b9bff };
-    const juce::Colour chordBlue   { 0xff8ec5ff };
-    const juce::Colour currentBar  { 0x1a5b9bff };
+    const juce::Colour bg          { 0xff12100e };
+    const juce::Colour paper       { 0xff1a1714 };
+    const juce::Colour ink         = amp::text;
+    const juce::Colour dimInk      = amp::muted;
+    const juce::Colour faintInk    { 0x55907f66 };
+    const juce::Colour accent      = amp::amber;
+    const juce::Colour blue        = amp::amber;
+    const juce::Colour chordBlue   = amp::gold;
+    const juce::Colour currentBar  { 0x1ef0a43a };
 
     const juce::Colour stringColour[] = {
         juce::Colour (0xffe8433f), juce::Colour (0xfff2c12e), juce::Colour (0xff3d8ff0),
@@ -168,7 +169,7 @@ void ScoreView::setJudgeVisible (bool visible)
     if (! visible) barAccuracy.clear();
     judgeButton.setButtonText (visible ? TR ("Judge on", "判定开") : TR ("Judge off", "判定关"));
     judgeButton.setColour (juce::TextButton::buttonColourId,
-                           visible ? accent.darker (0.35f) : juce::Colour (0xff30343b));
+                           visible ? accent.darker (0.35f) : amp::control);
     repaint();
 }
 
@@ -182,7 +183,7 @@ void ScoreView::setFollowing (bool shouldFollow)
     following = shouldFollow;
     lastFollowSystem = -1;
     followButton.setButtonText (following ? TR ("Following", "跟随播放") : TR ("Follow", "跟随"));
-    followButton.setColour (juce::TextButton::buttonColourId, following ? accent.darker (0.35f) : juce::Colour (0xff30343b));
+    followButton.setColour (juce::TextButton::buttonColourId, following ? accent.darker (0.35f) : amp::control);
     repaint();
 }
 

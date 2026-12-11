@@ -1,15 +1,16 @@
 #include "TakeTimeline.h"
+#include "AmpTheme.h"
 #include "Text.h"
 #include <cmath>
 #include <memory>
 
 namespace
 {
-    const juce::Colour background { 0xff1b1b1b };
-    const juce::Colour panelLine  { 0xff303030 };
-    const juce::Colour muted      { 0xff9a9a9a };
-    const juce::Colour accent     { 0xff5dcaa5 };
-    const juce::Colour red        { 0xffc0392b };
+    const juce::Colour background = amp::inset;
+    const juce::Colour panelLine  = amp::brassDim.withAlpha (0.6f);
+    const juce::Colour muted      = amp::muted;
+    const juce::Colour accent     = amp::amber;
+    const juce::Colour red        = amp::red;
 
     juce::String timeLabel (double s)
     {
@@ -195,8 +196,7 @@ void TakeTimeline::resized()
 
 void TakeTimeline::paint (juce::Graphics& g)
 {
-    g.setColour (background);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+    amp::drawInset (g, getLocalBounds().toFloat(), 8.0f, background);
     g.setColour (panelLine);
     g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 8.0f, 1.0f);
 
@@ -263,7 +263,7 @@ void TakeTimeline::paint (juce::Graphics& g)
         for (double t = 0.0; t <= liveWindow + 1.0e-6; t += 5.0)
         {
             const float x = secondsToX (t, liveWindow);
-            g.setColour (juce::Colour (0xff383838));
+            g.setColour (amp::line);
             g.drawLine (x, (float) rulerArea.getBottom() - 5.0f, x, (float) plotArea.getBottom(), 1.0f);
             g.setColour (muted);
             const auto label = t >= liveWindow - 0.01
@@ -291,7 +291,7 @@ void TakeTimeline::paint (juce::Graphics& g)
         for (double t = 0.0; t <= displayLength + 1.0e-6; t += step)
         {
             const float x = secondsToX (t, displayLength);
-            g.setColour (juce::Colour (0xff383838));
+            g.setColour (amp::line);
             g.drawLine (x, (float) rulerArea.getBottom() - 5.0f, x, (float) plotArea.getBottom(), 1.0f);
             g.setColour (muted);
             g.drawText (timeLabel (t), (int) x + 3, rulerArea.getY(), 44, rulerArea.getHeight(),
@@ -318,7 +318,7 @@ void TakeTimeline::paint (juce::Graphics& g)
 
             const float x1 = secondsToX (r.first, displayLength);
             const float x2 = secondsToX (r.second, displayLength);
-            g.setColour (juce::Colour (0xff3d7dd8).withAlpha (0.16f));
+            g.setColour (amp::cream.withAlpha (0.16f));
             g.fillRect (juce::Rectangle<float> (x1, (float) plotArea.getY(),
                                                 juce::jmax (1.0f, x2 - x1), (float) plotArea.getHeight()));
         }
@@ -338,7 +338,7 @@ void TakeTimeline::paint (juce::Graphics& g)
 
     if (liveView)
     {
-        g.setColour (juce::Colour (0xff343434));
+        g.setColour (amp::line);
         g.drawLine ((float) plotArea.getX(), (float) midY, (float) plotArea.getRight(), (float) midY, 1.0f);
 
         const int windowBuckets = juce::jmax (1, (int) std::lround (liveWindow / liveBucketSeconds));
@@ -405,7 +405,7 @@ void TakeTimeline::paint (juce::Graphics& g)
     }
 
     // Centre line.
-    g.setColour (juce::Colour (0xff343434));
+    g.setColour (amp::line);
     g.drawLine ((float) plotArea.getX(), (float) midY, (float) plotArea.getRight(), (float) midY, 1.0f);
 
     if (! peaks.empty() && lengthSeconds > 0.0)
@@ -457,7 +457,7 @@ void TakeTimeline::paint (juce::Graphics& g)
         };
 
         for (const auto& r : punchRegions)
-            drawRegion (r.first, r.second, juce::Colour (0xff3d7dd8));
+            drawRegion (r.first, r.second, amp::cream);
 
         if (punchActive)
             drawRegion (punchStart, punchEnd, red);
@@ -467,7 +467,7 @@ void TakeTimeline::paint (juce::Graphics& g)
     if (playSeconds > 0.0)
     {
         const float x = secondsToX (playSeconds, displayLength);
-        g.setColour (juce::Colour (0xffef9f27));
+        g.setColour (amp::amberHi);
         g.drawLine (x, (float) plotArea.getY(), x, (float) plotArea.getBottom(), 2.0f);
     }
 }

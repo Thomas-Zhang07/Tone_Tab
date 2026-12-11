@@ -1,4 +1,5 @@
 #include "RecordingPanel.h"
+#include "AmpTheme.h"
 #include "Text.h"
 #include "app/AppPaths.h"
 #include "fx/EffectChain.h"
@@ -217,15 +218,15 @@ RecordingPanel::RecordingPanel (AudioEngine& engineToUse, EffectChain& chainToUs
                       "点波形从该处回放；拖出选区后点“补录”做非破坏性重录。空格播放 / 暂停。"),
                   juce::dontSendNotification);
     hint.setFont (juce::FontOptions (13.0f));
-    hint.setColour (juce::Label::textColourId, juce::Colour (0xff9a9a9a));
+    hint.setColour (juce::Label::textColourId, amp::muted);
     addAndMakeVisible (hint);
 
     status.setFont (juce::FontOptions (14.0f));
-    status.setColour (juce::Label::textColourId, juce::Colour (0xff5dcaa5));
+    status.setColour (juce::Label::textColourId, amp::amber);
     addAndMakeVisible (status);
 
     recordButton.setButtonText (TR ("● Record", "● 录音"));
-    recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffa32d2d));
+    recordButton.setColour (juce::TextButton::buttonColourId, amp::redDeep);
     recordButton.onClick = [this] { toggleRecord(); };
     addAndMakeVisible (recordButton);
 
@@ -247,7 +248,7 @@ RecordingPanel::RecordingPanel (AudioEngine& engineToUse, EffectChain& chainToUs
     addAndMakeVisible (stopButton);
 
     punchButton.setButtonText (TR ("Punch Selection", "补录选区"));
-    punchButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff7a4a1f));
+    punchButton.setColour (juce::TextButton::buttonColourId, amp::amberDeep);
     punchButton.onClick = [this] { togglePunch(); };
     addAndMakeVisible (punchButton);
 
@@ -300,7 +301,7 @@ RecordingPanel::RecordingPanel (AudioEngine& engineToUse, EffectChain& chainToUs
     list.setModel (this);
     list.setRowHeight (42);
     list.setMultipleSelectionEnabled (false);
-    list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff1d1d1d));
+    list.setColour (juce::ListBox::backgroundColourId, amp::inset);
     addAndMakeVisible (list);
 
     addAndMakeVisible (timeline);
@@ -326,7 +327,7 @@ RecordingPanel::~RecordingPanel()
 
 void RecordingPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff151515));
+    amp::fillTolex (g, getLocalBounds());
 }
 
 void RecordingPanel::resized()
@@ -384,9 +385,9 @@ void RecordingPanel::paintListBoxItem (int row, juce::Graphics& g, int width, in
 
     const auto& t = takes[(size_t) row];
     if (selected)
-        g.fillAll (juce::Colour (0xff2d5c4a));
+        g.fillAll (amp::selection);
     else if ((row & 1) != 0)
-        g.fillAll (juce::Colour (0xff222222));
+        g.fillAll (juce::Colour (0xff1a1613));
 
     auto r = juce::Rectangle<int> (0, 0, width, height).reduced (10, 4);
 
@@ -405,7 +406,7 @@ void RecordingPanel::paintListBoxItem (int row, juce::Graphics& g, int width, in
     if (t.info.speed < 0.999f)
         details << "   " << juce::roundToInt (t.info.speed * 100.0f) << "%";
 
-    g.setColour (juce::Colour (0xff9a9a9a));
+    g.setColour (amp::muted);
     g.setFont (juce::FontOptions (12.0f));
     g.drawText (details, r, juce::Justification::centredLeft, true);
 }

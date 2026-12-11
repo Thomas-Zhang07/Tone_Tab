@@ -1,4 +1,5 @@
 #include "PedalBoard.h"
+#include "AmpTheme.h"
 #include "fx/BuiltinEffects.h"
 #include "fx/NamProcessor.h"
 #include "EffectStyle.h"
@@ -39,7 +40,7 @@ class PedalBoard::EditorWindow : public juce::DocumentWindow
 {
 public:
     EditorWindow (const juce::String& title, juce::AudioProcessorEditor* editor, std::function<void()> onClose)
-        : juce::DocumentWindow (title, juce::Colour (0xff222222), DocumentWindow::closeButton),
+        : juce::DocumentWindow (title, amp::panel, DocumentWindow::closeButton),
           closeCallback (std::move (onClose))
     {
         setUsingNativeTitleBar (true);
@@ -146,13 +147,25 @@ public:
         const bool on = ! slot->bypassed.load();
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         const auto base = EffectStyle::colourFor (*slot);
-        const auto shown = on ? base : base.interpolatedWith (juce::Colour (0xff2a2a2a), 0.7f);
+        const auto shown = on ? base : base.interpolatedWith (juce::Colour (0xff2a2622), 0.7f);
         const auto ink = EffectStyle::textOn (shown);
 
-        g.setColour (shown);
+        // die-cast enclosure: shadow, painted body, bevelled edge, four screws
+        r = r.withTrimmedBottom (3.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 12.0f);
+        g.setGradientFill (juce::ColourGradient (shown.brighter (0.14f), 0.0f, r.getY(),
+                                                 shown.darker (0.28f), 0.0f, r.getBottom(), false));
         g.fillRoundedRectangle (r, 12.0f);
-        g.setColour (juce::Colours::white.withAlpha (EffectStyle::isLight (shown) ? 0.3f : 0.07f));
-        g.fillRoundedRectangle (r.reduced (4.0f).withHeight (22.0f), 9.0f);
+        g.setColour (juce::Colours::white.withAlpha (EffectStyle::isLight (shown) ? 0.45f : 0.16f));
+        g.drawRoundedRectangle (r.reduced (1.5f), 10.5f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (EffectStyle::isLight (shown) ? 0.10f : 0.22f));
+        g.fillRoundedRectangle (r.reduced (5.0f).withHeight (20.0f), 6.0f);
+        for (auto corner : { juce::Point<float> (r.getX() + 9.0f, r.getBottom() - 9.0f),
+                             juce::Point<float> (r.getRight() - 9.0f, r.getBottom() - 9.0f) })
+            amp::drawScrew (g, corner, 3.0f);
         if (dropHighlight)
         {
             g.setColour (juce::Colours::white);
@@ -172,13 +185,7 @@ public:
 
         // 指示灯
         const auto led = juce::Rectangle<float> (getWidth() * 0.5f - 5.0f, 32.0f, 10.0f, 10.0f);
-        g.setColour (on ? juce::Colour (0xffff3b30) : juce::Colour (0xff4a2a2a));
-        g.fillEllipse (led);
-        if (on)
-        {
-            g.setColour (juce::Colour (0xffff3b30).withAlpha (0.3f));
-            g.fillEllipse (led.expanded (3.0f));
-        }
+        amp::drawJewel (g, led.expanded (2.0f), amp::red, on);
 
         // 名称（Gervana：金色描边 + 图片位 + 金色名字）
         if (EffectStyle::isGervana (*slot))
@@ -204,7 +211,7 @@ public:
         // NAM 采样率提示
         if (auto* nam = dynamic_cast<NamProcessor*> (&slot->getProcessor()); nam != nullptr && nam->hasSampleRateMismatch())
         {
-            g.setColour (juce::Colour (0xffef9f27));
+            g.setColour (amp::amber);
             g.setFont (juce::FontOptions (11.0f));
             g.drawText (TR ("Needs ", "需要 ") + juce::String (nam->getExpectedSampleRate() / 1000.0, 1) + " kHz",
                         8, 98, getWidth() - 16, 14, juce::Justification::centred);
@@ -212,11 +219,24 @@ public:
 
         // 脚踩开关
         const auto fs = footswitchArea().toFloat();
-        g.setColour (juce::Colour (0xffd5d5d5));
-        g.fillEllipse (fs);
-        g.setColour (juce::Colour (0xff8a8a8a));
-        g.drawEllipse (fs.reduced (4.0f), 1.5f);
-        g.setColour (juce::Colour (0xff333333));
+        // chrome footswitch on its nut
+        {
+            juce::Path nut;
+            nut.addPolygon (fs.getCentre(), 6, fs.getWidth() * 0.5f, 0.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.fillPath (nut, juce::AffineTransform::translation (0.0f, 2.0f));
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffb9b5ac), fs.getX(), fs.getY(),
+                                                     juce::Colour (0xff4a4742), fs.getRight(), fs.getBottom(), false));
+            g.fillPath (nut);
+            const auto cap = fs.reduced (fs.getWidth() * 0.13f).translated (0.0f, on ? 1.0f : 0.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffaf7f0), cap.getCentreX() - cap.getWidth() * 0.2f,
+                                                     cap.getY() + cap.getHeight() * 0.2f,
+                                                     juce::Colour (0xff8f8b84), cap.getRight(), cap.getBottom(), true));
+            g.fillEllipse (cap);
+            g.setColour (juce::Colours::black.withAlpha (0.5f));
+            g.drawEllipse (cap, 1.0f);
+        }
+        g.setColour (juce::Colour (0xff2a2622));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
         g.drawText (on ? TR ("On", "开") : TR ("Off", "关"), fs, juce::Justification::centred);
     }
@@ -447,9 +467,14 @@ void PedalBoard::rebuild()
 
 void PedalBoard::paint (juce::Graphics& g)
 {
-    // 信号走向的连线
-    g.setColour (juce::Colours::white.withAlpha (0.15f));
-    g.fillRect (0, getHeight() / 2 - 1, getWidth(), 2);
+    // the patch cable running through the chain
+    const float y = (float) getHeight() * 0.5f;
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillRect (0.0f, y - 1.0f, (float) getWidth(), 6.0f);
+    g.setColour (juce::Colour (0xff3a3531));
+    g.fillRect (0.0f, y - 2.5f, (float) getWidth(), 5.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.14f));
+    g.fillRect (0.0f, y - 1.5f, (float) getWidth(), 1.0f);
 }
 
 void PedalBoard::resized()
