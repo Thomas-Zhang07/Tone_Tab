@@ -150,22 +150,14 @@ public:
         const auto shown = on ? base : base.interpolatedWith (juce::Colour (0xff2a2622), 0.7f);
         const auto ink = EffectStyle::textOn (shown);
 
-        // die-cast enclosure: shadow, painted body, bevelled edge, four screws
-        r = r.withTrimmedBottom (3.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 12.0f);
-        g.setGradientFill (juce::ColourGradient (shown.brighter (0.14f), 0.0f, r.getY(),
-                                                 shown.darker (0.28f), 0.0f, r.getBottom(), false));
-        g.fillRoundedRectangle (r, 12.0f);
-        g.setColour (juce::Colours::white.withAlpha (EffectStyle::isLight (shown) ? 0.45f : 0.16f));
-        g.drawRoundedRectangle (r.reduced (1.5f), 10.5f, 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (EffectStyle::isLight (shown) ? 0.10f : 0.22f));
-        g.fillRoundedRectangle (r.reduced (5.0f).withHeight (20.0f), 6.0f);
-        for (auto corner : { juce::Point<float> (r.getX() + 9.0f, r.getBottom() - 9.0f),
-                             juce::Point<float> (r.getRight() - 9.0f, r.getBottom() - 9.0f) })
-            amp::drawScrew (g, corner, 3.0f);
+        // a painted box with a soft shadow under it
+        r = r.withTrimmedBottom (2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.4f));
+        g.fillRoundedRectangle (r.translated (0.0f, 2.0f), 10.0f);
+        g.setColour (shown);
+        g.fillRoundedRectangle (r, 10.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, 1.0f);
         if (dropHighlight)
         {
             g.setColour (juce::Colours::white);
@@ -185,7 +177,7 @@ public:
 
         // 指示灯
         const auto led = juce::Rectangle<float> (getWidth() * 0.5f - 5.0f, 32.0f, 10.0f, 10.0f);
-        amp::drawJewel (g, led.expanded (2.0f), amp::red, on);
+        amp::drawJewel (g, led.expanded (1.5f), amp::red, on);
 
         // 名称（Gervana：金色描边 + 图片位 + 金色名字）
         if (EffectStyle::isGervana (*slot))
@@ -219,23 +211,13 @@ public:
 
         // 脚踩开关
         const auto fs = footswitchArea().toFloat();
-        // chrome footswitch on its nut
-        {
-            juce::Path nut;
-            nut.addPolygon (fs.getCentre(), 6, fs.getWidth() * 0.5f, 0.0f);
-            g.setColour (juce::Colours::black.withAlpha (0.45f));
-            g.fillPath (nut, juce::AffineTransform::translation (0.0f, 2.0f));
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffb9b5ac), fs.getX(), fs.getY(),
-                                                     juce::Colour (0xff4a4742), fs.getRight(), fs.getBottom(), false));
-            g.fillPath (nut);
-            const auto cap = fs.reduced (fs.getWidth() * 0.13f).translated (0.0f, on ? 1.0f : 0.0f);
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffaf7f0), cap.getCentreX() - cap.getWidth() * 0.2f,
-                                                     cap.getY() + cap.getHeight() * 0.2f,
-                                                     juce::Colour (0xff8f8b84), cap.getRight(), cap.getBottom(), true));
-            g.fillEllipse (cap);
-            g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.drawEllipse (cap, 1.0f);
-        }
+        // footswitch
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillEllipse (fs.reduced (3.0f).translated (0.0f, 1.5f));
+        g.setColour (amp::knobCream);
+        g.fillEllipse (fs.reduced (3.0f));
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.drawEllipse (fs.reduced (3.0f), 1.0f);
         g.setColour (juce::Colour (0xff2a2622));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
         g.drawText (on ? TR ("On", "开") : TR ("Off", "关"), fs, juce::Justification::centred);
@@ -467,14 +449,9 @@ void PedalBoard::rebuild()
 
 void PedalBoard::paint (juce::Graphics& g)
 {
-    // the patch cable running through the chain
-    const float y = (float) getHeight() * 0.5f;
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.fillRect (0.0f, y - 1.0f, (float) getWidth(), 6.0f);
-    g.setColour (juce::Colour (0xff3a3531));
-    g.fillRect (0.0f, y - 2.5f, (float) getWidth(), 5.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.14f));
-    g.fillRect (0.0f, y - 1.5f, (float) getWidth(), 1.0f);
+    // the cable running through the chain
+    g.setColour (amp::knobBlack);
+    g.fillRect (0.0f, (float) getHeight() * 0.5f - 1.5f, (float) getWidth(), 3.0f);
 }
 
 void PedalBoard::resized()

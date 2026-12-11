@@ -91,8 +91,8 @@ MainComponent::MainComponent()
 
     // ---- 顶栏 ---------------------------------------------------------------
     titleLabel.setText (T (AppInfo::name), juce::dontSendNotification);
-    styleLabel (titleLabel, 24.0f, amp::gold);
-    titleLabel.setFont (amp::logoFont (24.0f));
+    styleLabel (titleLabel, 22.0f, amp::gold);
+    titleLabel.setFont (amp::logoFont (22.0f));
     addAndMakeVisible (titleLabel);
     authorLabel.setText (TR ("Made by: ", "制作者：") + T (AppInfo::author), juce::dontSendNotification);
     styleLabel (authorLabel, 12.5f, mutedText);
@@ -144,6 +144,7 @@ MainComponent::MainComponent()
     inputGainLabel.setJustificationType (juce::Justification::centred);
     addAndMakeVisible (inputGainLabel);
     styleGainSlider (inputGainSlider, -24.0, 24.0, settings->getDoubleValue ("inputGainDb", 0.0));
+    inputGainSlider.setColour (juce::Slider::rotarySliderFillColourId, amp::knobCream);
     inputGainSlider.onValueChange = [this] { engine.setInputGainDb ((float) inputGainSlider.getValue()); };
     addAndMakeVisible (inputGainSlider);
 
@@ -153,6 +154,7 @@ MainComponent::MainComponent()
     addAndMakeVisible (outputGainLabel);
     styleGainSlider (outputGainSlider, -60.0, 6.0, settings->getDoubleValue ("outputGainDb", -6.0));
     outputGainSlider.setDoubleClickReturnValue (true, -6.0);
+    outputGainSlider.setColour (juce::Slider::rotarySliderFillColourId, amp::knobCream);
     outputGainSlider.onValueChange = [this] { engine.setOutputGainDb ((float) outputGainSlider.getValue()); };
     addAndMakeVisible (outputGainSlider);
 
@@ -723,11 +725,7 @@ void MainComponent::paint (juce::Graphics& g)
 
     // The control panel across the top, with the badge and the pilot lamp.
     amp::drawFaceplate (g, headerPlate.toFloat());
-    amp::drawScrew (g, { 7.0f, 8.0f }, 3.0f);
-    amp::drawScrew (g, { (float) getWidth() - 7.0f, 8.0f }, 3.0f);
-    amp::drawScrew (g, { 7.0f, (float) headerPlate.getBottom() - 11.0f }, 3.0f);
-    amp::drawScrew (g, { (float) getWidth() - 7.0f, (float) headerPlate.getBottom() - 11.0f }, 3.0f);
-    amp::drawJewel (g, pilotLamp.toFloat(), amp::red, deviceRunning);
+    amp::drawJewel (g, pilotLamp.toFloat(), amp::amber, deviceRunning);
 
     if (view == View::tone || view == View::practice)
         amp::drawPanel (g, leftPanel.toFloat());
@@ -745,7 +743,7 @@ void MainComponent::resized()
     auto area = getLocalBounds();
 
     // Control panel
-    headerPlate = area.removeFromTop (60);
+    headerPlate = area.removeFromTop (56);
     auto header = headerPlate.reduced (18, 0).withTrimmedTop (11).withHeight (34);
     settingsButton.setBounds (header.removeFromRight (106).reduced (0, 1));
     header.removeFromRight (6);
@@ -794,10 +792,12 @@ void MainComponent::resized()
         hintLabel.setBounds (p.removeFromBottom (36));
         p.removeFromBottom (4);
 
-        tubes.setBounds (p.removeFromTop (66));
-        p.removeFromTop (10);
+        // The vent sits on the same row as the monitor switch, at the right.
+        tubes.setBounds (monitorToggle.getBounds().removeFromRight (120).translated (0, -2));
+        monitorToggle.setBounds (monitorToggle.getBounds().withTrimmedRight (128));
+        p.removeFromTop (4);
 
-        auto meters = p.removeFromTop (juce::jlimit (70, 96, p.getHeight() / 3));
+        auto meters = p.removeFromTop (juce::jlimit (70, 104, p.getHeight() / 3));
         inputMeter.setBounds (meters.removeFromLeft ((meters.getWidth() - 10) / 2));
         meters.removeFromLeft (10);
         outputMeter.setBounds (meters);

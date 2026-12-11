@@ -47,15 +47,15 @@ public:
             g.setColour (c);
             g.strokePath (p, juce::PathStrokeType (thickness));
         };
-        arc (-1.0f, toDial (-6.0f), amp::ink.withAlpha (0.85f), 1.4f);
-        arc (toDial (-6.0f), 1.0f, juce::Colour (0xffb3261c), 3.2f);
+        arc (-1.0f, toDial (-6.0f), amp::dialInk(), 1.4f);
+        arc (toDial (-6.0f), 1.0f, amp::red, 2.4f);
 
         g.setFont (juce::FontOptions (juce::jlimit (8.0f, 10.5f, dial.radius * 0.15f), juce::Font::bold));
         for (float db : { -42.0f, -36.0f, -30.0f, -24.0f, -18.0f, -12.0f, -6.0f, -3.0f, 0.0f })
         {
             const float t = toDial (db);
             const bool major = db == -36.0f || db == -24.0f || db == -12.0f || db == -6.0f || db == 0.0f;
-            g.setColour (db > -6.0f ? juce::Colour (0xffb3261c) : amp::ink.withAlpha (0.85f));
+            g.setColour (db > -6.0f ? amp::red : amp::dialInk());
             g.drawLine ({ dial.point (t, 0.90f), dial.point (t, major ? 1.02f : 0.97f) }, major ? 1.5f : 1.0f);
 
             if (db == -24.0f || db == -12.0f || db == 0.0f)
@@ -66,7 +66,7 @@ public:
             }
         }
 
-        g.setColour (amp::ink.withAlpha (0.8f));
+        g.setColour (amp::dialInk());
         g.setFont (juce::FontOptions (juce::jlimit (9.0f, 12.0f, dial.radius * 0.17f), juce::Font::bold));
         g.drawText (label.toUpperCase(), dial.face.withTop (dial.pivot.y - dial.radius * 0.52f).withHeight (14.0f),
                     juce::Justification::centred);
@@ -74,8 +74,8 @@ public:
         amp::drawDialNeedle (g, dial, needle);
 
         // clip lamp in the corner of the face
-        amp::drawJewel (g, juce::Rectangle<float> (11.0f, 11.0f)
-                               .withCentre ({ dial.face.getRight() - 10.0f, dial.face.getY() + 10.0f }),
+        amp::drawJewel (g, juce::Rectangle<float> (10.0f, 10.0f)
+                               .withCentre ({ dial.face.getRight() - 8.0f, dial.face.getY() + 8.0f }),
                         amp::red, clipFrames > 0);
     }
 
@@ -147,17 +147,17 @@ public:
             juce::Path zone;
             zone.addCentredArc (dial.pivot.x, dial.pivot.y, dial.radius * 0.90f, dial.radius * 0.90f, 0.0f,
                                 -0.1f * amp::Dial::halfSweep, 0.1f * amp::Dial::halfSweep, true);
-            g.setColour (juce::Colour (0xff2f8a43).withAlpha (inTune ? 1.0f : 0.75f));
-            g.strokePath (zone, juce::PathStrokeType (4.5f));
+            g.setColour (amp::green.withAlpha (inTune ? 1.0f : 0.6f));
+            g.strokePath (zone, juce::PathStrokeType (3.5f));
 
             juce::Path scale;
             scale.addCentredArc (dial.pivot.x, dial.pivot.y, dial.radius * 0.90f, dial.radius * 0.90f, 0.0f,
                                  -amp::Dial::halfSweep, amp::Dial::halfSweep, true);
-            g.setColour (amp::ink.withAlpha (0.8f));
+            g.setColour (amp::dialInk());
             g.strokePath (scale, juce::PathStrokeType (1.2f));
         }
 
-        g.setColour (amp::ink.withAlpha (0.85f));
+        g.setColour (amp::dialInk());
         for (int c = -50; c <= 50; c += 5)
         {
             const float t = (float) c / 50.0f;
@@ -172,7 +172,7 @@ public:
         g.drawText (juce::String::fromUTF8 ("\xe2\x99\xaf"),
                     juce::Rectangle<float> (20.0f, 18.0f).withCentre (dial.point (0.82f, 0.72f)), juce::Justification::centred);
         g.setFont (juce::FontOptions (juce::jlimit (8.5f, 11.0f, dial.radius * 0.12f), juce::Font::bold));
-        g.setColour (amp::ink.withAlpha (0.6f));
+        g.setColour (amp::dialInk (0.6f));
         g.drawText ("CENTS", dial.face.withTop (dial.pivot.y - dial.radius * 0.50f).withHeight (13.0f),
                     juce::Justification::centred);
 
@@ -205,8 +205,8 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// The valves, seen through a window in the chassis. They warm up when the audio
-// device starts and glow harder as the output gets louder.
+// The vent in the chassis. The glow behind the slots comes up when the audio
+// device starts and brightens as the output gets louder.
 class TubeWindow : public juce::Component
 {
 public:
@@ -214,9 +214,9 @@ public:
     void push (float peak, bool running)
     {
         const float drive = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -48.0f) + 48.0f) / 48.0f);
-        const float target = running ? 0.48f + 0.52f * drive : 0.0f;
+        const float target = running ? 0.45f + 0.55f * drive : 0.0f;
 
-        // Heaters are slow to warm and slower to cool; the signal flicker is quick.
+        // Slow to warm up and to cool down; quick to follow the signal.
         warmth += ((running ? 1.0f : 0.0f) - warmth) * (running ? 0.03f : 0.035f);
         glow += (target * warmth - glow) * (target * warmth > glow ? 0.35f : 0.08f);
 
@@ -228,31 +228,7 @@ public:
     {
         paintedGlow = glow;
         const auto r = getLocalBounds().toFloat();
-
-        amp::drawInset (g, r, 6.0f, juce::Colour (0xff0b0908));
-
-        // warm light spilling on the back of the chassis
-        if (glow > 0.01f)
-        {
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff8a2a).withAlpha (0.20f * glow), r.getCentreX(), r.getBottom(),
-                                                     juce::Colour (0x00ff8a2a), r.getCentreX(), r.getY() - r.getHeight() * 0.4f, true));
-            g.fillRoundedRectangle (r, 6.0f);
-        }
-
-        const float tubeH = r.getHeight() - 10.0f;
-        const float tubeW = juce::jmin (tubeH * 0.42f, r.getWidth() / 6.0f);
-        const int count = r.getWidth() > 230.0f ? 4 : 3;
-        const float gap = (r.getWidth() - tubeW * (float) count) / (float) (count + 1);
-        for (int i = 0; i < count; ++i)
-        {
-            // the power valves at the right run a bit hotter than the preamp ones
-            const float bias = 0.86f + 0.14f * (float) i / (float) (count - 1);
-            amp::drawTube (g, { r.getX() + gap + (gap + tubeW) * (float) i, r.getY() + 6.0f, tubeW, tubeH }, glow * bias);
-        }
-
-        // chassis rail the sockets sit on
-        g.setColour (amp::brassDim.withAlpha (0.5f));
-        g.fillRect (r.getX() + 6.0f, r.getBottom() - 4.5f, r.getWidth() - 12.0f, 1.0f);
+        amp::drawVent (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), 150.0f), r.getHeight()), glow);
     }
 
 private:
