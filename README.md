@@ -77,7 +77,7 @@ locally built binary you have two options:
    Signing). A self-signed certificate is not accepted by Smart App Control.
 
 The `release` folder keeps older builds. An older binary may still run if it was
-already allowed on the machine, but only the current release (`v0.6.1`) contains
+already allowed on the machine, but only the current release (`v0.7.0`) contains
 the loop browser with tempo-matched loading, the repertoire-wide preset
 reorganization, the latest tone variations, and the audio safety stage (finite/
 range guards before the loop buffer and the driver), on top of the loop station,

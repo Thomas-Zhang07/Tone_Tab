@@ -20,7 +20,13 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 New-Item -ItemType Directory -Force $tmp | Out-Null
 
 Write-Host "[1/5] Copying app, plug-in and tone assets..."
-Copy-Item (Join-Path $root 'Tone_Tab.exe') $stage
+# Package the freshest build: the Release output if it is newer than the copy
+# next to this script (build.bat refreshes that copy; a plain CMake build does not).
+$exe = Join-Path $root 'Tone_Tab.exe'
+$built = Join-Path $root 'build\Tone_Tab_artefacts\Release\Tone_Tab.exe'
+if ((Test-Path $built) -and ((-not (Test-Path $exe)) -or (Get-Item $built).LastWriteTime -gt (Get-Item $exe).LastWriteTime)) { $exe = $built }
+Write-Host "        app: $exe"
+Copy-Item $exe (Join-Path $stage 'Tone_Tab.exe')
 
 $vst3 = Join-Path $root 'build\Tone_TabPlugin_artefacts\Release\VST3\Tone_Tab.vst3'
 if (Test-Path $vst3) {
